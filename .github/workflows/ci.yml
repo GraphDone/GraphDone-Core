@@ -139,7 +139,7 @@ jobs:
       - name: Reject high and critical production dependency advisories
         env:
           NPM_CONFIG_CACHE: ${{ runner.temp }}/graphdone-audit-${{ github.run_id }}-${{ github.run_attempt }}
-        run: npm audit --omit=dev --audit-level=high
+        run: node scripts/audit-production.mjs
 
   # ── THE GATE: the app works from a user's point of view ────────────────────
   # Fast feedback on every PR: boots the dev stack against a Neo4j service
