@@ -214,3 +214,33 @@ export async function measureRunnerSpeed() {
   rounds.sort((a, b) => a - b);
   return rounds[2];
 }
+
+// A zoom has a 5 s budget on a reference-speed runner. Shared CI runners are
+// sometimes slow for a whole job (run 42756334084: the sequence took 408 s
+// instead of ~283 s and a dense zoom 5.9 s), so the budget scales with
+// measureRunnerSpeed: never below 5 s, at most twice that. RUNNER_REFERENCE_MS
+// is the slowest normal GitHub-hosted runner seen: 36 samples from 12 runners
+// of the large-symbols sequence (run 42764510479) took 98-255 ms, in hardware
+// classes near 100, 160, 210 and 250 ms. So every sampled runner gets a plain
+// 5 s, and only one slower than all of them gets more.
+export const ZOOM_BUDGET_MS = 5000;
+export const RUNNER_REFERENCE_MS = 255;
+
+export function zoomBudget(calibrationMs: number) {
+  if (!Number.isFinite(calibrationMs) || calibrationMs <= 0)
+    throw new Error(
+      `Runner calibration must be a positive time, got ${calibrationMs}`
+    );
+  const slowdown = Math.min(
+    2,
+    Math.max(1, calibrationMs / RUNNER_REFERENCE_MS)
+  );
+  const budgetMs = ZOOM_BUDGET_MS * slowdown;
+  return {
+    calibrationMs,
+    referenceMs: RUNNER_REFERENCE_MS,
+    budgetMs,
+    describe: (what: string) =>
+      `${what} must finish within ${ZOOM_BUDGET_MS / 1000} s on a reference-speed runner (${Math.round(budgetMs)} ms here: workload ${Math.round(calibrationMs)} ms vs reference ${RUNNER_REFERENCE_MS} ms)`,
+  };
+}
