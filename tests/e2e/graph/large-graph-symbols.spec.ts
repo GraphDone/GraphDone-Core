@@ -76,10 +76,11 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
   largeGraph,
 }, info) => {
   // Overall safety limit only; the performance budgets are the assertions
-  // below (load < 45 s, each zoom settles < 5 s, bounded layout work). CI
-  // runners vary: the same commit took 153 s on one and ran out of 240 s on
-  // another that was ~1.8x slower throughout (load 27.7 s vs 15.3 s) while
-  // still meeting every budget.
+  // below (load < 45 s, each zoom settles < 5 s on a reference-speed runner,
+  // scaled up to 2x on slower ones, bounded layout work). CI runners vary: the
+  // same commit took 153 s on one and ran out of 240 s on another that was
+  // ~1.8x slower throughout (load 27.7 s vs 15.3 s) while still meeting every
+  // budget.
   test.setTimeout(420000);
   const snapshot = async () => {
     const data = await gql(
@@ -248,8 +249,8 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
       passes: Number(element.getAttribute('data-item-presentation-passes')),
     }));
   for (const scale of [1.2, 0.1, 1.2]) {
-    const priorPresentation = await presentation();
     const calibrationMs = await runnerSpeed();
+    const priorPresentation = await presentation();
     const budget = zoomBudget(calibrationMs);
     const { budgetMs } = budget;
     const start = Date.now();
@@ -556,8 +557,6 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
         .filter(id => id !== denseTarget.id)
     ).size
   ).toBeGreaterThanOrEqual(107);
-  // Each dense zoom gets the shared runner-scaled budget (zoomBudget),
-  // calibrated in a blank page just before the zoom.
   const denseTimings: {
     scale: number;
     ms: number;
@@ -614,10 +613,7 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
     });
     // never let an evidence write replace the budget failure below
     if (ms >= budgetMs) await denseEvidence().catch(() => {});
-    expect(
-      ms,
-      budget.describe('Dense local zoom')
-    ).toBeLessThan(budgetMs);
+    expect(ms, budget.describe('Dense local zoom')).toBeLessThan(budgetMs);
     if (scale > 1) {
       const local = await inspectLocalItemNeighborhood(
         page,
