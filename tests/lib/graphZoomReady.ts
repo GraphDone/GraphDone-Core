@@ -244,3 +244,157 @@ export function zoomBudget(calibrationMs: number) {
       `${what} must finish within ${ZOOM_BUDGET_MS / 1000} s on a reference-speed runner (${Math.round(budgetMs)} ms here: workload ${Math.round(calibrationMs)} ms vs reference ${RUNNER_REFERENCE_MS} ms)`,
   };
 }
+
+// What ran on the page's main thread during one zoom (#335). A CI zoom once
+// took 11.4 s with a ~9.5 s stall in which no frame was drawn, and the runner
+// calibration cannot see that. Long Animation Frames (Chromium 123+) name the
+// scripts behind every frame over 50 ms at almost no cost, where a full trace
+// would slow the very zoom it measures. startMainThreadRecord runs in the
+// app's page just before the zoom, readMainThreadRecord just after, and
+// summarizeMainThread turns the raw entries into the timing file's mainThread.
+export type MainThreadScript = {
+  invoker: string;
+  invokerType: string;
+  sourceURL: string;
+  sourceFunctionName: string;
+  sourceCharPosition: number;
+  startMs: number;
+  durationMs: number;
+  forcedStyleAndLayoutMs: number;
+};
+export type MainThreadFrame = {
+  startMs: number;
+  durationMs: number;
+  blockingMs: number;
+  renderStartMs: number;
+  styleAndLayoutStartMs: number;
+  scripts: MainThreadScript[];
+};
+export type MainThreadRecord = {
+  supported: { longAnimationFrame: boolean; longTask: boolean };
+  frames: MainThreadFrame[];
+  tasks: { startMs: number; durationMs: number }[];
+  dropped: number;
+};
+
+export function startMainThreadRecord() {
+  type Raw = PerformanceEntry & Record<string, any>;
+  const w = window as Window & { __mainThreadRecord?: any };
+  w.__mainThreadRecord?.stop?.();
+  const types = PerformanceObserver.supportedEntryTypes ?? [];
+  const origin = performance.now();
+  const limit = 400;
+  const at = (time: number) => Math.round((time - origin) * 10) / 10;
+  const record = {
+    supported: {
+      longAnimationFrame: types.includes('long-animation-frame'),
+      longTask: types.includes('longtask'),
+    },
+    frames: [] as unknown[],
+    tasks: [] as unknown[],
+    dropped: 0,
+    observers: [] as PerformanceObserver[],
+    flush: () => {},
+    stop: () => {},
+  };
+  const keep = (list: unknown[], entry: unknown) => {
+    if (list.length < limit) list.push(entry);
+    else record.dropped++;
+  };
+  const take = (entry: Raw) => {
+    if (entry.startTime + entry.duration < origin) return;
+    if (entry.entryType === 'longtask') {
+      keep(record.tasks, { startMs: at(entry.startTime), durationMs: entry.duration });
+      return;
+    }
+    keep(record.frames, {
+      startMs: at(entry.startTime),
+      durationMs: entry.duration,
+      blockingMs: entry.blockingDuration ?? 0,
+      renderStartMs: entry.renderStart ? at(entry.renderStart) : -1,
+      styleAndLayoutStartMs: entry.styleAndLayoutStart ? at(entry.styleAndLayoutStart) : -1,
+      scripts: Array.from((entry.scripts ?? []) as Raw[]).map(script => ({
+        invoker: String(script.invoker ?? ''),
+        invokerType: String(script.invokerType ?? ''),
+        sourceURL: String(script.sourceURL ?? ''),
+        sourceFunctionName: String(script.sourceFunctionName ?? ''),
+        sourceCharPosition: Number(script.sourceCharPosition ?? -1),
+        startMs: at(script.startTime),
+        durationMs: script.duration,
+        forcedStyleAndLayoutMs: script.forcedStyleAndLayoutDuration ?? 0,
+      })),
+    });
+  };
+  for (const type of ['long-animation-frame', 'longtask']) {
+    if (!types.includes(type)) continue;
+    const observer = new PerformanceObserver(list => list.getEntries().forEach(take));
+    observer.observe({ type, buffered: false });
+    record.observers.push(observer);
+  }
+  record.flush = () =>
+    record.observers.forEach(observer => observer.takeRecords().forEach(take as (entry: PerformanceEntry) => void));
+  record.stop = () => {
+    record.flush();
+    record.observers.forEach(observer => observer.disconnect());
+    record.observers = [];
+  };
+  w.__mainThreadRecord = record;
+}
+
+export function readMainThreadRecord(): MainThreadRecord | null {
+  const record = (window as Window & { __mainThreadRecord?: any }).__mainThreadRecord;
+  if (!record) return null;
+  record.stop();
+  delete (window as Window & { __mainThreadRecord?: any }).__mainThreadRecord;
+  const { supported, frames, tasks, dropped } = record;
+  return { supported, frames, tasks, dropped };
+}
+
+const roundMs = (ms: number) => Math.round(ms * 10) / 10;
+
+export function summarizeMainThread(record: MainThreadRecord | null, top = 8) {
+  if (!record) return { recorded: false as const };
+  const sum = (values: number[]) => roundMs(values.reduce((a, b) => a + b, 0));
+  const max = (values: number[]) => roundMs(values.reduce((a, b) => Math.max(a, b), 0));
+  const scriptTotals = new Map<string, { calls: number; durationMs: number; forcedStyleAndLayoutMs: number }>();
+  for (const frame of record.frames)
+    for (const script of frame.scripts) {
+      const key = [
+        script.sourceFunctionName || '(anonymous)',
+        script.invoker,
+        script.sourceURL &&
+          `${script.sourceURL}${script.sourceCharPosition >= 0 ? `:${script.sourceCharPosition}` : ''}`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const total = scriptTotals.get(key) ?? { calls: 0, durationMs: 0, forcedStyleAndLayoutMs: 0 };
+      total.calls++;
+      total.durationMs += script.durationMs;
+      total.forcedStyleAndLayoutMs += script.forcedStyleAndLayoutMs;
+      scriptTotals.set(key, total);
+    }
+  return {
+    recorded: true as const,
+    supported: record.supported,
+    dropped: record.dropped,
+    longFrames: record.frames.length,
+    longFramesMs: sum(record.frames.map(frame => frame.durationMs)),
+    longestFrameMs: max(record.frames.map(frame => frame.durationMs)),
+    blockingMs: sum(record.frames.map(frame => frame.blockingMs)),
+    longTasks: record.tasks.length,
+    longTasksMs: sum(record.tasks.map(task => task.durationMs)),
+    longestTaskMs: max(record.tasks.map(task => task.durationMs)),
+    topScripts: [...scriptTotals.entries()]
+      .sort((a, b) => b[1].durationMs - a[1].durationMs)
+      .slice(0, top)
+      .map(([script, total]) => ({
+        script,
+        calls: total.calls,
+        durationMs: roundMs(total.durationMs),
+        forcedStyleAndLayoutMs: roundMs(total.forcedStyleAndLayoutMs),
+      })),
+    longestFrames: [...record.frames]
+      .sort((a, b) => b.durationMs - a.durationMs)
+      .slice(0, top),
+  };
+}

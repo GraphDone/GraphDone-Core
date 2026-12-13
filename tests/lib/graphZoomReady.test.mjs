@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RUNNER_REFERENCE_MS,
+  summarizeMainThread,
   ZOOM_BUDGET_MS,
   zoomBudget,
 } from './graphZoomReady.ts';
@@ -35,4 +36,70 @@ test('the message names the budget, the measured workload and the reference', ()
 test('an unusable calibration fails instead of granting a budget', () => {
   for (const bad of [Number.NaN, 0, -1, Infinity, undefined])
     assert.throws(() => zoomBudget(bad), /calibration/);
+});
+
+const frame = (startMs, durationMs, scripts = []) => ({
+  startMs,
+  durationMs,
+  blockingMs: Math.max(0, durationMs - 50),
+  renderStartMs: -1,
+  styleAndLayoutStartMs: -1,
+  scripts,
+});
+const script = (sourceFunctionName, durationMs, sourceCharPosition = 10) => ({
+  invoker: 'FrameRequestCallback',
+  invokerType: 'user-callback',
+  sourceURL: 'http://localhost:3127/assets/index.js',
+  sourceFunctionName,
+  sourceCharPosition,
+  startMs: 0,
+  durationMs,
+  forcedStyleAndLayoutMs: durationMs / 2,
+});
+
+test('no record says so instead of reporting a clean main thread', () => {
+  assert.deepEqual(summarizeMainThread(null), { recorded: false });
+});
+
+test('a stall is summarized with the scripts that ran in it, longest first', () => {
+  const summary = summarizeMainThread({
+    supported: { longAnimationFrame: true, longTask: true },
+    frames: [
+      frame(10, 80, [script('layoutLabels', 60)]),
+      frame(200, 9500, [script('repairOverlaps', 9000, 42), script('layoutLabels', 300)]),
+    ],
+    tasks: [{ startMs: 200, durationMs: 9400 }],
+    dropped: 0,
+  });
+  assert.equal(summary.recorded, true);
+  assert.equal(summary.longFrames, 2);
+  assert.equal(summary.longFramesMs, 9580);
+  assert.equal(summary.longestFrameMs, 9500);
+  assert.equal(summary.blockingMs, 30 + 9450);
+  assert.equal(summary.longTasks, 1);
+  assert.equal(summary.longestTaskMs, 9400);
+  assert.deepEqual(summary.topScripts[0], {
+    script: 'repairOverlaps FrameRequestCallback http://localhost:3127/assets/index.js:42',
+    calls: 1,
+    durationMs: 9000,
+    forcedStyleAndLayoutMs: 4500,
+  });
+  assert.deepEqual(summary.topScripts[1], {
+    script: 'layoutLabels FrameRequestCallback http://localhost:3127/assets/index.js:10',
+    calls: 2,
+    durationMs: 360,
+    forcedStyleAndLayoutMs: 180,
+  });
+  assert.equal(summary.longestFrames[0].durationMs, 9500);
+});
+
+test('a browser without Long Animation Frames reports that, not zero work', () => {
+  const summary = summarizeMainThread({
+    supported: { longAnimationFrame: false, longTask: true },
+    frames: [],
+    tasks: [],
+    dropped: 0,
+  });
+  assert.equal(summary.supported.longAnimationFrame, false);
+  assert.equal(summary.longFrames, 0);
 });
