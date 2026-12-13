@@ -20,7 +20,6 @@
     "ci:full:local": "npm run ci:safe && npm run test:integration:local"
   },
   "dependencies": {
-    "@graphdone/core": "*",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "dotenv": "^16.3.0",
     "neo4j-driver": "^5.15.0",
