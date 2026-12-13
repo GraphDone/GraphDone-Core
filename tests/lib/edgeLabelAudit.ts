@@ -226,10 +226,12 @@ export async function auditEdgeLabels(page: Page): Promise<LabelAudit> {
       const [a, b] = label.line!;
       for (const [id, card] of cards)
         if (id !== label.source && id !== label.target && intersects(lineQuad(a, b), card.map((p, i, all) => {
-          // 2 px inside the card, so a wire that only grazes its border does not count.
+          // Each side 2 graph units inside the card, as wiresThroughCards in
+          // labelClearance.ts, so a wire that only grazes its border does not
+          // count. intersects adds its own half-pixel tolerance.
           const cx = all.reduce((s, q) => s + q.x, 0) / 4, cy = all.reduce((s, q) => s + q.y, 0) / 4;
-          const d = Math.hypot(p.x - cx, p.y - cy) || 1;
-          return { x: p.x - ((p.x - cx) / d) * 2, y: p.y - ((p.y - cy) / d) * 2 };
+          const inset = 2 * scale;
+          return { x: p.x - Math.sign(p.x - cx) * inset, y: p.y - Math.sign(p.y - cy) * inset };
         })))
           wiresThroughCards.push(`${label.id} × ${id}`);
     }

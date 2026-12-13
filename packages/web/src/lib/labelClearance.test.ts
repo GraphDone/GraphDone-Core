@@ -397,8 +397,12 @@ describe('wiresThroughCards', () => {
   it('ignores a card the wire passes beside, or only grazes', () => {
     const beside = [card('a', 0), card('b', 400, 120), card('c', 800)];
     expect(wiresThroughCards(beside, [edge], placed(beside))).toEqual([]);
-    const grazing = [card('a', 0), card('b', 400, 41), card('c', 800)];
+    // The box is 80 high, so its edge is 40 from the wire; the 2-unit inset
+    // makes 38 the first distance that does not count.
+    const grazing = [card('a', 0), card('b', 400, 39), card('c', 800)];
     expect(wiresThroughCards(grazing, [edge], placed(grazing))).toEqual([]);
+    const inside = [card('a', 0), card('b', 400, 37), card('c', 800)];
+    expect(wiresThroughCards(inside, [edge], placed(inside))).toEqual(['e × b']);
   });
 });
 
@@ -407,13 +411,15 @@ describe('organizeWithLabelRoom keeps wires off cards (#283)', () => {
   // on every screen and the two hubs 2 on desktop. In the dense cluster a few
   // cards sit where two wires cross; clearing one wire puts them on the other.
   const allowed = (name: string) => (name === 'Dense cluster of 30' ? 3 : 0);
-  it.each(cases)('%s on %s: wires run through no card (dense cluster: at most 3) at the framed zoom', (name, screen, shape) => {
+  it.each(cases)('%s on %s: wires run through no card (dense cluster: at most 3) at the framed zoom and at 100%%', (name, screen, shape) => {
     const g = graph(shape);
     for (const floor of [ORGANIZED_ZOOM_FLOOR, SMALL_GRAPH_ZOOM_FLOOR]) {
       const result = organizeWithLabelRoom(g.items, g.edges, { ...g, viewport: SCREENS[screen], floor });
-      const cards = cardsAt(g, result.positions, result.zoom);
-      const through = wiresThroughCards(cards, g.drawn, placeGraphLabels(cards, g.drawn, { zoom: result.zoom }).routes);
-      expect(through.length, through.join(', ')).toBeLessThanOrEqual(allowed(name));
+      for (const zoom of [result.zoom, 1]) {
+        const cards = cardsAt(g, result.positions, zoom);
+        const through = wiresThroughCards(cards, g.drawn, placeGraphLabels(cards, g.drawn, { zoom }).routes);
+        expect(through.length, `floor ${floor}, zoom ${zoom}: ${through.join(', ')}`).toBeLessThanOrEqual(allowed(name));
+      }
     }
   });
 });

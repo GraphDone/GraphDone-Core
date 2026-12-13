@@ -252,7 +252,17 @@ export function wiresThroughCards(
   routes: ReadonlyMap<string, EdgeRouteGeometry | null>,
   inset = 2
 ): string[] {
-  const through: string[] = [];
+  return wireCardPairs(cards, edges, routes, inset).map(({ edge, card }) => `${edge} × ${card}`);
+}
+
+/** The pairs behind `wiresThroughCards`, as ids. */
+function wireCardPairs(
+  cards: readonly LabelCard[],
+  edges: readonly Pick<LabelEdge, 'id' | 'source' | 'target'>[],
+  routes: ReadonlyMap<string, EdgeRouteGeometry | null>,
+  inset = 2
+): { edge: string; card: string }[] {
+  const through: { edge: string; card: string }[] = [];
   for (const edge of edges) {
     const route = routes.get(edge.id);
     if (!route) continue;
@@ -264,7 +274,7 @@ export function wiresThroughCards(
         bottom = card.y + card.height / 2 - inset;
       if (left >= right || top >= bottom) continue;
       if (route.segments.some(({ source, target }) => segmentCrossesBox(source, target, left, right, top, bottom)))
-        through.push(`${edge.id} × ${card.id}`);
+        through.push({ edge: edge.id, card: card.id });
     }
   }
   return through;
@@ -509,7 +519,8 @@ export function organizeWithLabelRoom<
   const byEdge = new Map(labelled.map(edge => [edge.id, edge]));
   const byId = new Map(nodes.map(node => [node.id, node]));
   const work = { remaining: LAYOUT_CHECKS };
-  return withFramedRoom(nodes, { ...options, floor } as LabelRoomOptions<T, never>, labelZoom => {
+  const framing = { ...options, floor } as LabelRoomOptions<T, never>;
+  const chosen = withFramedRoom(nodes, framing, labelZoom => {
     const result = organizeTopology(nodes, edges, node => options.dimensionsAt(node, 1), options.viewport, 64, {
       edgeGap: edge => {
         const drawn = byEdge.get(edge.id);
@@ -523,8 +534,13 @@ export function organizeWithLabelRoom<
     });
     const turned = turnToScreen(nodes, result.positions, labelled, options, labelZoom, work);
     const whole = checkedWhole(nodes, turned ?? result.positions, labelled, options, labelZoom, work);
-    return { ...result, positions: clearWiresOffCards(nodes, whole, labelled, options, labelZoom, { remaining: WIRE_CLEAR_CHECKS }) };
+    return { ...result, positions: whole };
   });
+  // Once, on the layout chosen, with its own budget for the whole click.
+  const positions = clearWiresOffCards(nodes, chosen.positions, labelled, framing, chosen.labelZoom, floor, {
+    remaining: WIRE_CLEAR_CHECKS,
+  });
+  return positions === chosen.positions ? chosen : { ...chosen, positions, zoom: framedZoom(nodes, positions, framing, floor) };
 }
 
 /**
@@ -595,35 +611,41 @@ function turnToScreen<T extends OrganizationNode>(
 
 /** Rounds of `clearWiresOffCards`; each moves every crossed card once at most. */
 export const WIRE_CLEAR_ROUNDS = 3;
-/** Label checks `clearWiresOffCards` may spend on one layout. */
+/**
+ * Label checks `clearWiresOffCards` may spend on one Organize click, run once
+ * on the layout chosen: about 35 ms more on a dense 30-card graph.
+ */
 export const WIRE_CLEAR_CHECKS = 300_000;
 
 /**
  * Cards a straight wire runs through (three in a row, #283) step sideways off
- * that wire, just clear of it. A move is kept only when fewer wires then cross
- * cards, no card touches another at 100%, and no label is hidden, on a card,
- * on another label or out of its gap, at `zoom` or at 100%, that was not
- * before. A card tries the side of the wire it is on first, then the other.
- * Bounded by its own `work`, so the layout's spent checks never skip it.
+ * that wire, just clear of it. Wires are counted at `zoom` and at 100%, where
+ * cards are largest and parallel wires furthest apart. A move is kept only when
+ * fewer wires then cross cards, no card touches another at 100%, the camera
+ * frames the layout no further out, and the label problems (hidden, on a card,
+ * on another label or out of its gap), summed over both zooms, do not grow.
+ * A card tries the side of the wire it is on first, then the other. Bounded by
+ * its own `work`, so the layout's spent checks never skip it.
  */
 function clearWiresOffCards<T extends OrganizationNode>(
   nodes: readonly T[],
   positions: Map<string, Point>,
   labelled: readonly LabelEdge[],
-  options: Pick<LabelRoomOptions<T, never>, 'dimensionsAt'>,
+  options: LabelRoomOptions<T, never>,
   zoom: number,
+  floor: number,
   work: { remaining: number }
 ): Map<string, Point> {
-  if (nodes.length < 3 || nodes.length > SPREAD_MAX_CARDS || !labelled.length) return positions;
+  if (nodes.length < 3 || !labelled.length) return positions;
   const sizesAt = (scale: number) => new Map(nodes.map(node => [node.id, options.dimensionsAt(node, scale)]));
   const atZoom = sizesAt(zoom),
     atFull = zoom === 1 ? atZoom : sizesAt(1);
   const cardsOf = (points: ReadonlyMap<string, Point>, sizes: Map<string, Size>): LabelCard[] =>
     nodes.map(node => ({ id: node.id, ...points.get(node.id)!, ...sizes.get(node.id)! }));
-  type Score = { through: string[]; problems: number };
+  type Score = { through: { edge: string; card: string }[]; problems: number; framed: number };
   const score = (points: ReadonlyMap<string, Point>): Score | null => {
     let problems = 0;
-    let through: string[] = [];
+    const through: { edge: string; card: string }[] = [];
     for (const [scale, sizes] of zoom === 1 ? [[1, atFull] as const] : [[zoom, atZoom] as const, [1, atFull] as const]) {
       const cards = cardsOf(points, sizes);
       const placed = placeGraphLabels(cards, labelled, { zoom: scale, budget: { labels: Infinity, attempts: Infinity, checks: work.remaining } });
@@ -632,9 +654,9 @@ function clearWiresOffCards<T extends OrganizationNode>(
       if (spent) return null;
       const report = labelReport(cards, labelled, placed);
       problems += report.hidden.length + report.onCards.length + report.onLabels.length + report.outOfGap.length;
-      if (scale === zoom) through = wiresThroughCards(cards, labelled, placed.routes);
+      through.push(...wireCardPairs(cards, labelled, placed.routes));
     }
-    return { through, problems };
+    return { through, problems, framed: framedZoom(nodes, points, options, floor) };
   };
   const touching = (points: ReadonlyMap<string, Point>, id: string) => {
     const cards = cardsOf(points, atFull);
@@ -646,9 +668,8 @@ function clearWiresOffCards<T extends OrganizationNode>(
   for (let round = 0; best && best.through.length && round < WIRE_CLEAR_ROUNDS; round++) {
     let improved = false;
     const tried = new Set<string>();
-    for (const pair of best.through) {
+    for (const { edge: edgeId, card: cardId } of best.through) {
       if (!best || work.remaining <= 0) break;
-      const [edgeId, cardId] = pair.split(' × ');
       if (tried.has(cardId)) continue;
       tried.add(cardId);
       const edge = labelled.find(e => e.id === edgeId);
@@ -676,7 +697,7 @@ function clearWiresOffCards<T extends OrganizationNode>(
         if (touching(moved, cardId)) continue;
         const after = score(moved);
         if (!after) break;
-        if (after.through.length < best.through.length && after.problems <= best.problems) {
+        if (after.through.length < best.through.length && after.problems <= best.problems && after.framed >= best.framed) {
           current = moved;
           best = after;
           improved = true;
