@@ -26,6 +26,8 @@ explicit disposable-fixture configuration; see
 `tests/run-unified.mjs` is the single entry for browser and package suites: it
 runs the sequences named in [`sequences/`](sequences/README.md), which call
 Playwright projects and the package unit tests, and writes one HTML + JSON report.
+It also prints each failed case and its error (cut at 1,500 characters), so a CI
+log says what failed without downloading the report.
 The repository contracts in `toolchain/` run with `npm run test:toolchain`; the
 image contracts in `runtime/` run in CI's `runtime-images` job against a built image.
 

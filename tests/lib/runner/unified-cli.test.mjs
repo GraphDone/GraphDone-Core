@@ -418,3 +418,18 @@ test('the journeys measurement gets time in proportion to its repeats', () => {
   assert.equal(SEQUENCES['relationship-edit'].timeoutMs, undefined);
   assert.match(readFileSync(join(root, 'tests/run-unified.mjs'), 'utf8'), /runPlaywrightSequence\(\{[^}]*timeoutMs: def\.timeoutMs/);
 });
+
+test('CLI prints each failed case and its error, so a CI log says what failed (#335)', t => {
+  const { dir, run } = fixture(t);
+  const long = 'x'.repeat(2000);
+  const report = { suites: [{ specs: [{ title: 'zoom fits its budget', ok: false,
+    tests: [{ projectName: 'GraphDone-Core/dev-neo4j/chromium', status: 'unexpected', expectedStatus: 'passed',
+      results: [{ status: 'failed', error: { message: `Error: overview zoom 2 must finish within 6 s\nexpected 11400 to be less than 6000\n${long}` } }] }],
+  }] }], stats: { expected: 0, unexpected: 1, flaky: 0, skipped: 0 }, errors: [] };
+  writeFileSync(join(dir, 'bin/npx'), `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(report))}); process.exit(1);\n`, { mode: 0o700 });
+  const result = run(['--sequence', 'large-symbols']);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /✗ zoom fits its budget \[GraphDone-Core\/dev-neo4j\/chromium\]/);
+  assert.match(result.stdout, /\n {7}Error: overview zoom 2 must finish within 6 s\n {7}expected 11400 to be less than 6000/);
+  assert.match(result.stdout, /more characters in the report\)/);
+});
