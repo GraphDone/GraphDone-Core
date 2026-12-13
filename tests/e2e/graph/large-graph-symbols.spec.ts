@@ -10,7 +10,10 @@ import type { SeededGraph } from '../../lib/seedGraph';
 import {
   measureGraphZoom,
   measureRunnerSpeed,
+  readMainThreadRecord,
   RUNNER_REFERENCE_MS,
+  startMainThreadRecord,
+  summarizeMainThread,
   zoomBudget,
 } from '../../lib/graphZoomReady';
 import {
@@ -233,6 +236,14 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
     ).toBe(false);
     return calibrationMs;
   };
+  // The recorder only adds evidence: its own failure never replaces the
+  // zoom's result (summarizeMainThread then says recorded: false).
+  const recordMainThread = () =>
+    page.evaluate(startMainThreadRecord).catch(() => {});
+  const mainThreadSummary = async () =>
+    summarizeMainThread(
+      await page.evaluate(readMainThreadRecord).catch(() => null)
+    );
   const timings: {
     scale: number;
     ms: number;
@@ -253,35 +264,49 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
     const priorPresentation = await presentation();
     const budget = zoomBudget(calibrationMs);
     const { budgetMs } = budget;
+    await recordMainThread();
     const start = Date.now();
-    const elapsed = await page.evaluate(measureGraphZoom, {
-      x: target.positionX,
-      y: target.positionY,
-      scale,
-    });
-    const wallMs = Date.now() - start;
-    const settledPresentation = await presentation();
     const timingPath = info.outputPath(`zoom-${timings.length}-timing.json`);
-    await writeFile(
-      timingPath,
-      JSON.stringify({
-        nodes: SIZE,
-        edges: 5000,
-        loadedMs,
+    const writeTiming = async (fields: Record<string, unknown>) => {
+      await writeFile(
+        timingPath,
+        JSON.stringify({
+          nodes: SIZE,
+          edges: 5000,
+          loadedMs,
+          scale,
+          calibrationMs,
+          budgetMs,
+          RUNNER_REFERENCE_MS,
+          priorPresentation,
+          ...fields,
+        })
+      );
+      await info.attach(`zoom-${timings.length}-timing.json`, {
+        path: timingPath,
+        contentType: 'application/json',
+      });
+    };
+    const elapsed = await page
+      .evaluate(measureGraphZoom, {
+        x: target.positionX,
+        y: target.positionY,
         scale,
-        elapsed,
-        wallMs,
-        calibrationMs,
-        budgetMs,
-        RUNNER_REFERENCE_MS,
-        priorPresentation,
-        settledPresentation,
       })
-    );
-    await info.attach(`zoom-${timings.length}-timing.json`, {
-      path: timingPath,
-      contentType: 'application/json',
-    });
+      .catch(async error => {
+        // The zoom gave up (its own cap): keep what the main thread did.
+        await writeTiming({
+          elapsed: null,
+          zoomError: String(error),
+          wallMs: Date.now() - start,
+          mainThread: await mainThreadSummary(),
+        }).catch(() => {}); // never hide the zoom's own error
+        throw error;
+      });
+    const wallMs = Date.now() - start;
+    const mainThread = await mainThreadSummary();
+    const settledPresentation = await presentation();
+    await writeTiming({ elapsed, wallMs, settledPresentation, mainThread });
     expect(elapsed, budget.describe('Zoom')).toBeLessThan(budgetMs);
     if (scale > 1) {
       expect(settledPresentation.kind).toBe('items');
@@ -564,6 +589,7 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
     calibrationMs: number;
     budgetMs: number;
     zoomError?: string;
+    mainThread?: ReturnType<typeof summarizeMainThread>;
   }[] = [];
   const denseEvidence = async () => {
     const path = info.outputPath('two-thousand-dense-local-calibration.json');
@@ -584,6 +610,7 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
     const calibrationMs = await runnerSpeed();
     const budget = zoomBudget(calibrationMs);
     const { budgetMs } = budget;
+    await recordMainThread();
     const started = Date.now();
     const ms = await page
       .evaluate(measureGraphZoom, {
@@ -600,16 +627,19 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
           wallMs: Date.now() - started,
           calibrationMs,
           budgetMs,
+          mainThread: await mainThreadSummary(),
         });
         await denseEvidence().catch(() => {}); // never hide the zoom's own error
         throw error;
       });
+    const wallMs = Date.now() - started;
     denseTimings.push({
       scale,
       ms,
-      wallMs: Date.now() - started,
+      wallMs,
       calibrationMs,
       budgetMs,
+      mainThread: await mainThreadSummary(),
     });
     // never let an evidence write replace the budget failure below
     if (ms >= budgetMs) await denseEvidence().catch(() => {});

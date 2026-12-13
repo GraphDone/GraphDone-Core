@@ -50,6 +50,19 @@ async function runOne(id) {
   throw new Error(`Unsupported adapter for ${id}`);
 }
 
+// Each failed case's title and error, so a CI log says what failed without
+// the report artifact (#335). Long errors are cut; the report keeps them whole.
+function failureLines(seq, limit = 1500) {
+  let out = '';
+  for (const c of seq.cases || []) {
+    if (c.status !== 'failed') continue;
+    const error = String(c.error || 'no error message').replace(/\u001b\[[0-9;]*m/g, '').trim();
+    const text = error.length > limit ? `${error.slice(0, limit)}… (${error.length - limit} more characters in the report)` : error;
+    out += `     ✗ ${c.title}${c.project ? ` [${c.project}]` : ''}\n${text.split('\n').map(line => `       ${line}`).join('\n')}\n`;
+  }
+  return out;
+}
+
 // Copy a sequence's harvested artifacts into outDir/assets/<id>/ and set href.
 function materializeArtifacts(seq) {
   let n = 0;
@@ -83,6 +96,7 @@ function materializeArtifacts(seq) {
     materializeArtifacts(seq);
     const c = seq.counts || {};
     process.stdout.write(`   ${ICON[seq.status] || ''} ${seq.status} — ${c.passed || 0}✓ ${c.failed || 0}✗ ${c.warned || 0}⚠ ${c.skipped || 0}⏭ (${((seq.durationMs || 0) / 1000).toFixed(1)}s)\n`);
+    process.stdout.write(failureLines(seq));
     sequences.push(seq);
   }
 
