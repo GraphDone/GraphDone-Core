@@ -43,9 +43,10 @@ test('the allowance is the single, dated tar entry the owner approved', () => {
   assert.equal(ALLOWANCE.package, 'tar');
   assert.deepEqual([...ALLOWANCE.parents].sort(), ['node-gyp', 'sqlite3']);
   assert.equal(ALLOWANCE.expires, '2027-03-01');
-  assert.equal(ALLOWANCE.advisories.length, 21);
-  assert.equal(new Set(ALLOWANCE.advisories).size, 21);
-  assert.match(ALLOWANCE.reason, /tar 8 breaks both \(#332\)/);
+  assert.equal(ALLOWANCE.advisories.length, 23);
+  assert.equal(new Set(ALLOWANCE.advisories).size, 23);
+  for (const id of ['GHSA-5qxq-cgm8-6j7r', 'GHSA-343g-5v7x-x325']) assert.ok(ALLOWANCE.advisories.includes(id), id);
+  assert.match(ALLOWANCE.reason, /tar 8 breaks node-gyp 12 \(#332\)/);
 });
 
 test('tar reached only through sqlite3 and node-gyp, with only the listed advisories, passes', () => {
@@ -54,7 +55,7 @@ test('tar reached only through sqlite3 and node-gyp, with only the listed adviso
   assert.equal(result.ok, true);
   assert.equal(result.allowed.length, 1);
   assert.equal(result.allowed[0].package, 'tar');
-  assert.equal(result.allowed[0].advisories.length, 21);
+  assert.equal(result.allowed[0].advisories.length, 23);
   assert.equal(result.allowed[0].daysRemaining, 85);
   assert.equal(result.notes.length, 0);
 });
