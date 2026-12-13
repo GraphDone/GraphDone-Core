@@ -15,7 +15,7 @@ flowchart LR
 
 | Path | What it is |
 | --- | --- |
-| [`graph.ts`](graph.ts) | In use: `GET_GRAPHS_BY_USER` (the graphs list), `CREATE_GRAPH`, `UPDATE_GRAPH`, `DELETE_GRAPH`. Defined but not used: `GET_GRAPHS` (imported, never called), `GET_GRAPHS_BY_TEAM`, `GET_GRAPH`, and the subscriptions `GRAPH_CREATED`, `GRAPH_UPDATED`, `GRAPH_DELETED` (the subscription code in `GraphContext.tsx` is commented out). |
+| [`graph.ts`](graph.ts) | `GET_GRAPHS_BY_USER` (the graphs list), `CREATE_GRAPH`, `UPDATE_GRAPH`, `DELETE_GRAPH`, `GET_CHILD_GRAPHS`, and the `…STARTER…` operations the example workspace writes with. `GET_GRAPHS` is used only by the browser-local link tests. |
 
 The server-side types they query are in
 [`packages/server/src/schema/neo4j-schema.ts`](../../../server/src/schema/neo4j-schema.ts).

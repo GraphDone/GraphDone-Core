@@ -23,8 +23,6 @@ flowchart LR
 | [`playwright.captcha.config.ts`](playwright.captcha.config.ts) | Single-purpose config for the captcha spec: one worker, no retries, output in `test-artifacts/captcha-browser/`. |
 | [`ssl-certificate-analysis.js`](ssl-certificate-analysis.js) | Standalone Node script: how Chromium, Firefox and WebKit treat the dev self-signed certificate on `https://localhost:3128`. |
 | [`mobile-https-compatibility-test.js`](mobile-https-compatibility-test.js) | Standalone Node script: phone browser profiles against the same HTTPS dev server. |
-| [`installation-validation.spec.ts`](installation-validation.spec.ts) | Playwright spec for the installer across Linux distributions. No Playwright project or script runs it today. |
-| [`tls-integration.spec.ts`](tls-integration.spec.ts) | Playwright spec for HTTPS, WSS, certificates and security headers. No Playwright project or script runs it today. |
 
 ## How to run
 

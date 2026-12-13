@@ -3,7 +3,6 @@ import { useQuery, useMutation, useApolloClient } from '@apollo/client';
 import { useAuth } from './AuthContext';
 import { Graph, GraphHierarchy, CreateGraphInput, GraphContextType, GraphPermissions, ShareSettings } from '../types/graph';
 import {
-  GET_GRAPHS,
   GET_GRAPHS_BY_USER,
   CREATE_GRAPH,
   CREATE_STARTER_GRAPHS,
@@ -341,39 +340,6 @@ export function GraphProvider({ children }: GraphProviderProps) {
     if (navigator.locks) await navigator.locks.request(`graphdone-starter:${userId}`, run);
     else await withStorageLock(`starter:${userId}`, run, { store: localStorage });
   };
-
-  // Subscriptions for real-time updates (commented out until properly implemented)
-  // useSubscription(GRAPH_CREATED, {
-  //   onData: ({ data }) => {
-  //     if (data?.data?.graphCreated) {
-  //       setAvailableGraphs(prev => [...prev, data.data.graphCreated]);
-  //     }
-  //   }
-  // });
-
-  // useSubscription(GRAPH_UPDATED, {
-  //   onData: ({ data }) => {
-  //     if (data?.data?.graphUpdated) {
-  //       const updated = data.data.graphUpdated;
-  //       setAvailableGraphs(prev => prev.map(g => g.id === updated.id ? { ...g, ...updated } : g));
-  //       if (currentGraph?.id === updated.id) {
-  //         setCurrentGraph(prev => prev ? { ...prev, ...updated } : null);
-  //       }
-  //     }
-  //   }
-  // });
-
-  // useSubscription(GRAPH_DELETED, {
-  //   onData: ({ data }) => {
-  //     if (data?.data?.graphDeleted) {
-  //       const deletedId = data.data.graphDeleted;
-  //       setAvailableGraphs(prev => prev.filter(g => g.id !== deletedId));
-  //       if (currentGraph?.id === deletedId) {
-  //         setCurrentGraph(null);
-  //       }
-  //     }
-  //   }
-  // });
 
   // Load graphs from GraphQL response only
   useEffect(() => {

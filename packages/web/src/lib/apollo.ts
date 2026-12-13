@@ -132,4 +132,4 @@ export const apolloClient = new ApolloClient({
 });
 let cacheOwner=ownerId();
 window.addEventListener('graphdone-session',()=>{const next=ownerId();if(next!==cacheOwner){cacheOwner=next;void apolloClient.clearStore();}});
-window.addEventListener('graphdone-sync-refresh',()=>{void apolloClient.refetchQueries({include:['GetGraphs','GetGraphsByUser','GetGraph','GetWorkItems','GetWorkItemById','GetEdges']}).catch(()=>{});});
+window.addEventListener('graphdone-sync-refresh',()=>{void apolloClient.refetchQueries({include:['GetGraphs','GetGraphsByUser','GetWorkItems','GetWorkItemById','GetEdges']}).catch(()=>{});});
