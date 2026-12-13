@@ -626,9 +626,9 @@ export const WIRE_CLEAR_CHECKS = 300_000;
  * problems (hidden, on a card, on another label or out of its gap) grow at
  * neither zoom.
  * A card tries the side of the wire it is on first, then the other. Bounded by
- * its own `work`, so the layout's spent checks never skip it.
+ * its own `work`, so the layout's spent checks never skip it. Exported for its tests.
  */
-function clearWiresOffCards<T extends OrganizationNode>(
+export function clearWiresOffCards<T extends OrganizationNode>(
   nodes: readonly T[],
   positions: Map<string, Point>,
   labelled: readonly LabelEdge[],

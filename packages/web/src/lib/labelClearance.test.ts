@@ -13,6 +13,7 @@ import {
 } from './relationshipPriority';
 import {
   clearFreeCards,
+  clearWiresOffCards,
   labelGap,
   labelReport,
   wiresThroughCards,
@@ -26,6 +27,7 @@ import {
   spreadForLabels,
   SPREAD_SLACK,
   type LabelCard,
+  WIRE_CLEAR_CHECKS,
   type LabelEdge,
 } from './labelClearance';
 import { organizeTopology } from './topologyOrganization';
@@ -421,5 +423,40 @@ describe('organizeWithLabelRoom keeps wires off cards (#283)', () => {
         expect(through.length, `floor ${floor}, zoom ${zoom}: ${through.join(', ')}`).toBeLessThanOrEqual(allowed(name));
       }
     }
+  });
+});
+
+describe('clearWiresOffCards: the rules a move must keep', () => {
+  // Three cards in a row, a wire from the first to the last. The middle card
+  // sits 60 below the wire: clear of it when it is 80 high (zoom 0.5 here),
+  // on it when it is 160 high (100%).
+  type Node = { id: string };
+  const nodes: Node[] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const wire: LabelEdge[] = [{ id: 'e', source: 'a', target: 'c', label: { width: 60, height: 24 } }];
+  const dimensionsAt = (_node: Node, scale: number) => ({ width: 200, height: 160 * scale });
+  const start = () => new Map([['a', { x: 0, y: 0 }], ['b', { x: 400, y: 60 }], ['c', { x: 800, y: 0 }]]);
+  const through = (points: Points, zoom: number) => {
+    const cards = nodes.map(node => ({ id: node.id, ...points.get(node.id)!, ...dimensionsAt(node, zoom) }));
+    return wiresThroughCards(cards, wire, placeGraphLabels(cards, wire, { zoom }).routes);
+  };
+  const options = (viewport: { width: number; height: number }) => ({ dimensionsAt, viewport, labelFor: () => null });
+
+  it('counts wires at 100% as well as at the framed zoom', () => {
+    const positions = start();
+    expect(through(positions, 0.5)).toEqual([]);
+    expect(through(positions, 1)).toEqual(['e × b']);
+    const moved = clearWiresOffCards(nodes, positions, wire, options({ width: 2000, height: 2000 }), 0.5, { remaining: WIRE_CLEAR_CHECKS });
+    expect(moved.get('b')).not.toEqual(positions.get('b'));
+    expect(through(moved, 1)).toEqual([]);
+  });
+
+  it('keeps no move that makes the layout fit the screen worse, before any floor', () => {
+    // A wide, short screen: the layout's height decides the fit, so moving the
+    // middle card further off the row frames the graph further out.
+    const positions = start();
+    const framing = options({ width: 4000, height: 260 });
+    const moved = clearWiresOffCards(nodes, positions, wire, framing, 1, { remaining: WIRE_CLEAR_CHECKS });
+    expect(moved).toBe(positions);
+    expect(framedZoom(nodes, moved, framing, 0)).toBe(framedZoom(nodes, positions, framing, 0));
   });
 });
