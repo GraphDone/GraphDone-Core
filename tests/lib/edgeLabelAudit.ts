@@ -27,6 +27,9 @@ import type { Page } from '@playwright/test';
  * control covers part of (a control such as the layout-save notice can
  * appear after the camera framed the graph); recorded, not a failure.
  *
+ * `wiresThroughCards` lists "edge × card" for every painted wire that runs
+ * through a card other than its own two (#283); recorded, not a failure.
+ *
  * Boxes that only touch (within half a pixel) do not count as overlapping.
  */
 export interface AuditedLabel {
@@ -59,6 +62,7 @@ export interface LabelAudit {
   shownLabels: number;
   offScreenCards: number;
   cardsUnderControls: number;
+  wiresThroughCards: string[];
   labels: AuditedLabel[];
 }
 
@@ -87,7 +91,7 @@ export async function auditEdgeLabels(page: Page): Promise<LabelAudit> {
     const area = document.querySelector('.graph-container');
     const svg = area?.querySelector('svg');
     const group = svg?.querySelector('g.main-graph-group');
-    if (!area || !svg) return { scale: 0, cards: 0, drawnEdges: 0, inViewEdges: 0, underControls: 0, shownLabels: 0, offScreenCards: 0, cardsUnderControls: 0, labels: [] };
+    if (!area || !svg) return { scale: 0, cards: 0, drawnEdges: 0, inViewEdges: 0, underControls: 0, shownLabels: 0, offScreenCards: 0, cardsUnderControls: 0, wiresThroughCards: [], labels: [] };
     const scale = Number(/scale\(([^)]+)\)/.exec(group?.getAttribute('transform') ?? '')?.[1] ?? 1);
     const bounds = area.getBoundingClientRect();
     const allowsChip = matchMedia('(pointer: coarse)').matches && area.clientWidth <= 430 && scale < 1;
@@ -217,6 +221,20 @@ export async function auditEdgeLabels(page: Page): Promise<LabelAudit> {
         return along >= -0.5 && along <= len + 0.5;
       });
     }
+    const wiresThroughCards: string[] = [];
+    for (const label of labels) {
+      const [a, b] = label.line!;
+      for (const [id, card] of cards)
+        if (id !== label.source && id !== label.target && intersects(lineQuad(a, b), card.map((p, i, all) => {
+          // Each side 2 graph units inside the card, as wiresThroughCards in
+          // labelClearance.ts, so a wire that only grazes its border does not
+          // count. intersects adds its own half-pixel tolerance.
+          const cx = all.reduce((s, q) => s + q.x, 0) / 4, cy = all.reduce((s, q) => s + q.y, 0) / 4;
+          const inset = 2 * scale;
+          return { x: p.x - Math.sign(p.x - cx) * inset, y: p.y - Math.sign(p.y - cy) * inset };
+        })))
+          wiresThroughCards.push(`${label.id} × ${id}`);
+    }
     for (const label of labels) delete label.line;
     const offScreenCards = [...cards.values()].filter(card => !inside(card)).length;
     const cardsUnderControls = [...cards.values()].filter(card => inside(card) && controls.some(control => intersects(control, card))).length;
@@ -229,6 +247,7 @@ export async function auditEdgeLabels(page: Page): Promise<LabelAudit> {
       shownLabels: shown.length,
       offScreenCards,
       cardsUnderControls,
+      wiresThroughCards,
       labels,
     };
   });

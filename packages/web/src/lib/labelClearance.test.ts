@@ -13,8 +13,10 @@ import {
 } from './relationshipPriority';
 import {
   clearFreeCards,
+  clearWiresOffCards,
   labelGap,
   labelReport,
+  wiresThroughCards,
   framedZoom,
   LABEL_MIN_ZOOM,
   SMALL_GRAPH_ZOOM_FLOOR,
@@ -24,6 +26,7 @@ import {
   placeGraphLabels,
   spreadForLabels,
   SPREAD_SLACK,
+  WIRE_CLEAR_CHECKS,
   type LabelCard,
   type LabelEdge,
 } from './labelClearance';
@@ -380,5 +383,85 @@ describe('label room whatever the item ids', () => {
       const organized = organizeWithLabelRoom(g.items, g.edges, { ...options, floor: phone ? ORGANIZED_ZOOM_FLOOR : SMALL_GRAPH_ZOOM_FLOOR });
       expect(problems(g, organized.positions, organized.zoom), `organized on ${screen}`).toEqual(NONE);
     }
+  });
+});
+
+describe('wiresThroughCards', () => {
+  const card = (id: string, x: number, y = 0): LabelCard => ({ id, x, y, width: 200, height: 80 });
+  const edge = { id: 'e', source: 'a', target: 'c', label: { width: 60, height: 24 } };
+  const placed = (cards: LabelCard[]) => placeGraphLabels(cards, [edge], { zoom: 1 }).routes;
+
+  it('finds the middle card of three in a row, and only that one', () => {
+    const cards = [card('a', 0), card('b', 400), card('c', 800)];
+    expect(wiresThroughCards(cards, [edge], placed(cards))).toEqual(['e × b']);
+  });
+
+  it('ignores a card the wire passes beside, or only grazes', () => {
+    const beside = [card('a', 0), card('b', 400, 120), card('c', 800)];
+    expect(wiresThroughCards(beside, [edge], placed(beside))).toEqual([]);
+    // The box is 80 high, so its edge is 40 from the wire; the 2-unit inset
+    // makes 38 the first distance that does not count.
+    const grazing = [card('a', 0), card('b', 400, 39), card('c', 800)];
+    expect(wiresThroughCards(grazing, [edge], placed(grazing))).toEqual([]);
+    const inside = [card('a', 0), card('b', 400, 37), card('c', 800)];
+    expect(wiresThroughCards(inside, [edge], placed(inside))).toEqual(['e × b']);
+  });
+});
+
+describe('organizeWithLabelRoom keeps wires off cards (#283)', () => {
+  // Before the wire pass the dense cluster drew 12 or 13 wires through cards
+  // on every screen and the two hubs 2 on desktop. In the dense cluster a few
+  // cards sit where two wires cross; clearing one wire puts them on the other.
+  const allowed = (name: string) => (name === 'Dense cluster of 30' ? 3 : 0);
+  it.each(cases)('%s on %s: wires run through no card (dense cluster: at most 3) at the framed zoom and at 100%%', (name, screen, shape) => {
+    const g = graph(shape);
+    for (const floor of [ORGANIZED_ZOOM_FLOOR, SMALL_GRAPH_ZOOM_FLOOR]) {
+      const result = organizeWithLabelRoom(g.items, g.edges, { ...g, viewport: SCREENS[screen], floor });
+      for (const zoom of [result.zoom, 1]) {
+        const cards = cardsAt(g, result.positions, zoom);
+        const through = wiresThroughCards(cards, g.drawn, placeGraphLabels(cards, g.drawn, { zoom }).routes);
+        expect(through.length, `floor ${floor}, zoom ${zoom}: ${through.join(', ')}`).toBeLessThanOrEqual(allowed(name));
+      }
+    }
+  });
+});
+
+describe('clearWiresOffCards: what a move is judged by', () => {
+  // Three cards in a row, a wire from the first to the last. The middle card
+  // sits 60 below the wire: clear of it when it is 80 high (zoom 0.5 here),
+  // on it when it is 160 high (100%).
+  type Node = { id: string };
+  const nodes: Node[] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const wire: LabelEdge[] = [{ id: 'e', source: 'a', target: 'c', label: { width: 60, height: 24 } }];
+  const dimensionsAt = (_node: Node, scale: number) => ({ width: 200, height: 160 * scale });
+  const start = () => new Map([['a', { x: 0, y: 0 }], ['b', { x: 400, y: 60 }], ['c', { x: 800, y: 0 }]]);
+  const through = (points: Points, zoom: number) => {
+    const cards = nodes.map(node => ({ id: node.id, ...points.get(node.id)!, ...dimensionsAt(node, zoom) }));
+    return wiresThroughCards(cards, wire, placeGraphLabels(cards, wire, { zoom }).routes);
+  };
+  const options = (viewport: { width: number; height: number }) => ({ dimensionsAt, viewport, labelFor: () => null });
+
+  it('counts wires at 100% as well as at the framed zoom', () => {
+    const positions = start();
+    expect(through(positions, 0.5)).toEqual([]);
+    expect(through(positions, 1)).toEqual(['e × b']);
+    const moved = clearWiresOffCards(nodes, positions, wire, options({ width: 2000, height: 2000 }), 0.5, { remaining: WIRE_CLEAR_CHECKS });
+    expect(moved.get('b')).not.toEqual(positions.get('b'));
+    expect(through(moved, 1)).toEqual([]);
+  });
+
+  it('keeps no move that makes the layout fit the screen worse, before any floor', () => {
+    // A wide, short screen: the layout's height decides the fit, so moving the
+    // middle card off the row frames the graph further out (0.269 to 0.230 at
+    // height 60). Both fits are under every zoom floor (0.65 and 0.34), so a
+    // fit compared after the floor clamps it would see no change and take the move.
+    const positions = start();
+    expect(through(positions, 1)).toEqual(['e × b']);
+    const roomy = clearWiresOffCards(nodes, positions, wire, options({ width: 4000, height: 4000 }), 1, { remaining: WIRE_CLEAR_CHECKS });
+    expect(roomy.get('b')).not.toEqual(positions.get('b'));
+    const framing = options({ width: 4000, height: 60 });
+    expect(framedZoom(nodes, roomy, framing, 0)).toBeLessThan(framedZoom(nodes, positions, framing, 0));
+    expect(framedZoom(nodes, positions, framing, 0)).toBeLessThan(SMALL_GRAPH_ZOOM_FLOOR);
+    expect(clearWiresOffCards(nodes, positions, wire, framing, 1, { remaining: WIRE_CLEAR_CHECKS })).toBe(positions);
   });
 });

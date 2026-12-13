@@ -132,7 +132,7 @@ async function organize(page: Page) {
   await press(page, page.getByRole('button', { name: /^Organize around connections/ }).first());
 }
 
-type Stage = { graph: string; stage: string; checked: boolean; edges: number; scale: number; cards: number; offScreen: number; underControlsCards: number; drawn: number; inView: number; underControls: number; shown: number; problems: LabelProblems; count: number; spread: Awaited<ReturnType<typeof layoutSpread>>; brokenTitles: string[] };
+type Stage = { graph: string; stage: string; checked: boolean; edges: number; scale: number; cards: number; offScreen: number; underControlsCards: number; drawn: number; inView: number; underControls: number; shown: number; problems: LabelProblems; count: number; wiresThroughCards: string[]; spread: Awaited<ReturnType<typeof layoutSpread>>; brokenTitles: string[] };
 
 async function measure(page: Page, shape: LabelShape, stage: string, checked = true): Promise<Stage> {
   // The "Layout saved" note lasts a few seconds over the bottom of the graph;
@@ -143,7 +143,7 @@ async function measure(page: Page, shape: LabelShape, stage: string, checked = t
   return {
     graph: shape.name, stage, checked, edges: shape.edges.length, scale: Math.round(audit.scale * 1000) / 1000, cards: audit.cards, offScreen: audit.offScreenCards, underControlsCards: audit.cardsUnderControls,
     drawn: audit.drawnEdges, inView: audit.inViewEdges, underControls: audit.underControls, shown: audit.shownLabels,
-    problems, count: problemCount(problems), spread: await layoutSpread(page), brokenTitles: await brokenTitles(page),
+    problems, count: problemCount(problems), wiresThroughCards: audit.wiresThroughCards, spread: await layoutSpread(page), brokenTitles: await brokenTitles(page),
   };
 }
 
@@ -177,7 +177,7 @@ function brokenTitles(page: Page): Promise<string[]> {
 }
 
 const summary = (stages: Stage[]) => stages.map(s =>
-  `${s.graph} / ${s.stage}${s.checked ? '' : ' [not checked]'}: zoom ${s.scale}, ${s.cards - s.offScreen}/${s.cards} cards on screen (${s.underControlsCards} partly under controls), ${s.shown}/${s.drawn} labels shown, ${s.inView} edges in view (${s.underControls} under controls) — hidden ${s.problems.hidden.length}, under a card ${s.problems.covered.length}, on another label ${s.problems.overlapping.length}, centre not reachable ${s.problems.unreachable.length}, outside the gap ${s.problems.outOfGap.length}, text too small or hidden ${s.problems.small.length}, invalid chips ${s.problems.invalidChips.length}, titles split mid-word ${s.brokenTitles.length}`
+  `${s.graph} / ${s.stage}${s.checked ? '' : ' [not checked]'}: zoom ${s.scale}, ${s.cards - s.offScreen}/${s.cards} cards on screen (${s.underControlsCards} partly under controls), ${s.shown}/${s.drawn} labels shown, ${s.inView} edges in view (${s.underControls} under controls) — hidden ${s.problems.hidden.length}, under a card ${s.problems.covered.length}, on another label ${s.problems.overlapping.length}, centre not reachable ${s.problems.unreachable.length}, outside the gap ${s.problems.outOfGap.length}, text too small or hidden ${s.problems.small.length}, invalid chips ${s.problems.invalidChips.length}, wires through cards ${s.wiresThroughCards.length} (recorded), titles split mid-word ${s.brokenTitles.length}`
 ).join('\n');
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
