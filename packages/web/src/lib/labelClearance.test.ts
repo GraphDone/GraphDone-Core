@@ -15,6 +15,7 @@ import {
   clearFreeCards,
   labelGap,
   labelReport,
+  wiresThroughCards,
   framedZoom,
   LABEL_MIN_ZOOM,
   SMALL_GRAPH_ZOOM_FLOOR,
@@ -379,6 +380,40 @@ describe('label room whatever the item ids', () => {
       const options = { ...g, viewport: SCREENS[screen] };
       const organized = organizeWithLabelRoom(g.items, g.edges, { ...options, floor: phone ? ORGANIZED_ZOOM_FLOOR : SMALL_GRAPH_ZOOM_FLOOR });
       expect(problems(g, organized.positions, organized.zoom), `organized on ${screen}`).toEqual(NONE);
+    }
+  });
+});
+
+describe('wiresThroughCards', () => {
+  const card = (id: string, x: number, y = 0): LabelCard => ({ id, x, y, width: 200, height: 80 });
+  const edge = { id: 'e', source: 'a', target: 'c', label: { width: 60, height: 24 } };
+  const placed = (cards: LabelCard[]) => placeGraphLabels(cards, [edge], { zoom: 1 }).routes;
+
+  it('finds the middle card of three in a row, and only that one', () => {
+    const cards = [card('a', 0), card('b', 400), card('c', 800)];
+    expect(wiresThroughCards(cards, [edge], placed(cards))).toEqual(['e × b']);
+  });
+
+  it('ignores a card the wire passes beside, or only grazes', () => {
+    const beside = [card('a', 0), card('b', 400, 120), card('c', 800)];
+    expect(wiresThroughCards(beside, [edge], placed(beside))).toEqual([]);
+    const grazing = [card('a', 0), card('b', 400, 41), card('c', 800)];
+    expect(wiresThroughCards(grazing, [edge], placed(grazing))).toEqual([]);
+  });
+});
+
+describe('organizeWithLabelRoom keeps wires off cards (#283)', () => {
+  // Before the wire pass the dense cluster drew 12 or 13 wires through cards
+  // on every screen and the two hubs 2 on desktop. In the dense cluster a few
+  // cards sit where two wires cross; clearing one wire puts them on the other.
+  const allowed = (name: string) => (name === 'Dense cluster of 30' ? 3 : 0);
+  it.each(cases)('%s on %s: wires run through no card (dense cluster: at most 3) at the framed zoom', (name, screen, shape) => {
+    const g = graph(shape);
+    for (const floor of [ORGANIZED_ZOOM_FLOOR, SMALL_GRAPH_ZOOM_FLOOR]) {
+      const result = organizeWithLabelRoom(g.items, g.edges, { ...g, viewport: SCREENS[screen], floor });
+      const cards = cardsAt(g, result.positions, result.zoom);
+      const through = wiresThroughCards(cards, g.drawn, placeGraphLabels(cards, g.drawn, { zoom: result.zoom }).routes);
+      expect(through.length, through.join(', ')).toBeLessThanOrEqual(allowed(name));
     }
   });
 });
