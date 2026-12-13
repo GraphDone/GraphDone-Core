@@ -24,7 +24,6 @@ flowchart TD
 | [`db.ts`](db.ts) | The shared Neo4j driver from `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`. |
 | [`agent-api.ts`](agent-api.ts) | `/api/agent`: REST for AI agents with project-scoped credentials (`/discovery`, `/limits`, `/usage`, `/context`, `/items`, `/notes`, `/tokens`). Agent credentials never grant account access. |
 | [`operations-api.ts`](operations-api.ts) | `/api/ops`: user feedback and operator review, using `OperationsService` from `@graphdone/core` over `data/operations.db`. |
-| [`context.ts`](context.ts) | A `createContext` helper. Not imported anywhere; `index.ts` builds its own context. |
 | [`auth/`](auth/README.md) | Accounts: SQLite store, OAuth, magic links, email, login limits, folder access, WebSocket auth. |
 | [`config/`](config/README.md) | Environment loading, production secret checks, TLS. |
 | [`middleware/`](middleware/README.md) | Bearer-token checks used by GraphQL, REST and WebSocket. |
