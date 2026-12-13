@@ -424,7 +424,7 @@ test('CLI prints each failed case and its error, so a CI log says what failed (#
   const long = 'x'.repeat(2000);
   const report = { suites: [{ specs: [{ title: 'zoom fits its budget', ok: false,
     tests: [{ projectName: 'GraphDone-Core/dev-neo4j/chromium', status: 'unexpected', expectedStatus: 'passed',
-      results: [{ status: 'failed', error: { message: `Error: overview zoom 2 must finish within 6 s\nexpected 11400 to be less than 6000\n${long}` } }] }],
+      results: [{ status: 'failed', error: { message: `\u001b[31mError\u001b[39m: overview zoom 2 must finish within 6 s\nexpected 11400 to be less than 6000\n${long}` } }] }],
   }] }], stats: { expected: 0, unexpected: 1, flaky: 0, skipped: 0 }, errors: [] };
   writeFileSync(join(dir, 'bin/npx'), `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(JSON.stringify(report))}); process.exit(1);\n`, { mode: 0o700 });
   const result = run(['--sequence', 'large-symbols']);

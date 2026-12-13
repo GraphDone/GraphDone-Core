@@ -56,7 +56,7 @@ function failureLines(seq, limit = 1500) {
   let out = '';
   for (const c of seq.cases || []) {
     if (c.status !== 'failed') continue;
-    const error = String(c.error || 'no error message').trim();
+    const error = String(c.error || 'no error message').replace(/\u001b\[[0-9;]*m/g, '').trim();
     const text = error.length > limit ? `${error.slice(0, limit)}… (${error.length - limit} more characters in the report)` : error;
     out += `     ✗ ${c.title}${c.project ? ` [${c.project}]` : ''}\n${text.split('\n').map(line => `       ${line}`).join('\n')}\n`;
   }

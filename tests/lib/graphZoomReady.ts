@@ -269,8 +269,10 @@ export function zoomBudget(calibrationMs: number) {
 //   task the browser reports: at best it shows as a long frame with no
 //   scripts, zero blocking and no long task, and with no frame to draw it is
 //   not recorded at all. Today the zoom call does almost nothing synchronously,
-//   so a long frame with no scripts is a stall outside any script (style,
-//   layout, paint or the browser), unless that changes.
+//   so a long frame with no scripts is most likely style, layout, paint or the
+//   browser, or many scripts each under the API's 5 ms reporting floor.
+// - The read waits at most 2 s. If the page stalls for longer after the zoom,
+//   that stall's frame may not be reported yet and is missing from the record.
 export type MainThreadScript = {
   invoker: string;
   invokerType: string;

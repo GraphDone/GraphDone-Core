@@ -639,7 +639,7 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
       wallMs,
       calibrationMs,
       budgetMs,
-      mainThread: await mainThread(),
+      mainThread: await mainThreadSummary(),
     });
     // never let an evidence write replace the budget failure below
     if (ms >= budgetMs) await denseEvidence().catch(() => {});
