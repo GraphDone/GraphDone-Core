@@ -537,7 +537,7 @@ export function organizeWithLabelRoom<
     return { ...result, positions: whole };
   });
   // Once, on the layout chosen, with its own budget for the whole click.
-  const positions = clearWiresOffCards(nodes, chosen.positions, labelled, framing, chosen.labelZoom, floor, {
+  const positions = clearWiresOffCards(nodes, chosen.positions, labelled, framing, chosen.labelZoom, {
     remaining: WIRE_CLEAR_CHECKS,
   });
   return positions === chosen.positions ? chosen : { ...chosen, positions, zoom: framedZoom(nodes, positions, framing, floor) };
@@ -621,9 +621,10 @@ export const WIRE_CLEAR_CHECKS = 300_000;
  * Cards a straight wire runs through (three in a row, #283) step sideways off
  * that wire, just clear of it. Wires are counted at `zoom` and at 100%, where
  * cards are largest and parallel wires furthest apart. A move is kept only when
- * fewer wires then cross cards, no card touches another at 100%, the camera
- * frames the layout no further out, and the label problems (hidden, on a card,
- * on another label or out of its gap), summed over both zooms, do not grow.
+ * fewer wires then cross cards, no card touches another at 100%, the layout
+ * fits the screen no worse (before the zoom floor clamps it), and the label
+ * problems (hidden, on a card, on another label or out of its gap) grow at
+ * neither zoom.
  * A card tries the side of the wire it is on first, then the other. Bounded by
  * its own `work`, so the layout's spent checks never skip it.
  */
@@ -633,7 +634,6 @@ function clearWiresOffCards<T extends OrganizationNode>(
   labelled: readonly LabelEdge[],
   options: LabelRoomOptions<T, never>,
   zoom: number,
-  floor: number,
   work: { remaining: number }
 ): Map<string, Point> {
   if (nodes.length < 3 || !labelled.length) return positions;
@@ -642,9 +642,9 @@ function clearWiresOffCards<T extends OrganizationNode>(
     atFull = zoom === 1 ? atZoom : sizesAt(1);
   const cardsOf = (points: ReadonlyMap<string, Point>, sizes: Map<string, Size>): LabelCard[] =>
     nodes.map(node => ({ id: node.id, ...points.get(node.id)!, ...sizes.get(node.id)! }));
-  type Score = { through: { edge: string; card: string }[]; problems: number; framed: number };
+  type Score = { through: { edge: string; card: string }[]; problems: number[]; fit: number };
   const score = (points: ReadonlyMap<string, Point>): Score | null => {
-    let problems = 0;
+    const problems: number[] = [];
     const through: { edge: string; card: string }[] = [];
     for (const [scale, sizes] of zoom === 1 ? [[1, atFull] as const] : [[zoom, atZoom] as const, [1, atFull] as const]) {
       const cards = cardsOf(points, sizes);
@@ -653,10 +653,11 @@ function clearWiresOffCards<T extends OrganizationNode>(
       work.remaining -= placed.checks;
       if (spent) return null;
       const report = labelReport(cards, labelled, placed);
-      problems += report.hidden.length + report.onCards.length + report.onLabels.length + report.outOfGap.length;
+      problems.push(report.hidden.length + report.onCards.length + report.onLabels.length + report.outOfGap.length);
       through.push(...wireCardPairs(cards, labelled, placed.routes));
     }
-    return { through, problems, framed: framedZoom(nodes, points, options, floor) };
+    // The fit with no floor: a layout already framed at the floor must not grow either.
+    return { through, problems, fit: framedZoom(nodes, points, options, 0) };
   };
   const touching = (points: ReadonlyMap<string, Point>, id: string) => {
     const cards = cardsOf(points, atFull);
@@ -697,7 +698,9 @@ function clearWiresOffCards<T extends OrganizationNode>(
         if (touching(moved, cardId)) continue;
         const after = score(moved);
         if (!after) break;
-        if (after.through.length < best.through.length && after.problems <= best.problems && after.framed >= best.framed) {
+        const prior = best;
+        const noWorse = after.problems.every((count, i) => count <= prior.problems[i]);
+        if (after.through.length < prior.through.length && noWorse && after.fit >= prior.fit) {
           current = moved;
           best = after;
           improved = true;
