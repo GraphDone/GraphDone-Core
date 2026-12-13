@@ -18,10 +18,10 @@ export const ALLOWANCE = Object.freeze({
     'GHSA-98v3-7xjr-fg83', 'GHSA-wpwg-r92p-fjjh', 'GHSA-rgjp-p5j7-w36x', 'GHSA-qv2w-fc3h-pm27',
     'GHSA-p96f-8xj2-g85p', 'GHSA-mpg7-vg3p-wc3m', 'GHSA-ffhw-4r4q-5cwv', 'GHSA-7c32-79xj-j3jp',
     'GHSA-72fp-85cc-g945', 'GHSA-ph3c-p786-j4rp', 'GHSA-xm6h-2993-3ch9', 'GHSA-9hmx-4f52-v64x',
-    'GHSA-9239-v992-p74f',
+    'GHSA-9239-v992-p74f', 'GHSA-5qxq-cgm8-6j7r', 'GHSA-343g-5v7x-x325',
   ]),
   expires: '2027-03-01',
-  reason: 'No released sqlite3 or node-gyp accepts tar 8; tar 8 breaks both (#332). Only used when building native modules from source.',
+  reason: 'tar 7 has no fixed release. tar 8 breaks node-gyp 12 (#332), the only node-gyp sqlite3 6.0.1 declares; node-gyp 13.2.0 accepts tar 8 but needs Node ^22.22.2, above the 22.18.0 floor. Only used when building native modules from source.',
 });
 
 const BLOCKING = new Set(['high', 'critical']);
