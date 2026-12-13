@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateAudit, ALLOWANCE } from '../../../scripts/audit-production.mjs';
+import * as gate from '../../../scripts/audit-production.mjs';
 
-const BEFORE_EXPIRY = new Date('2026-12-06T12:00:00Z');
-const AFTER_EXPIRY = new Date('2027-03-02T00:00:00Z');
+const { evaluateAudit, formatReport } = gate;
 
 const advisory = (name, ghsa, severity = 'high') => ({
   source: 1, name, dependency: name, title: `${name} advisory`, severity,
@@ -26,151 +25,63 @@ const vulnerable = (name, via, severity = 'high') => ({
   name, severity, isDirect: false, via, effects: [], range: '<9.0.0', nodes: [`node_modules/${name}`], fixAvailable: false,
 });
 
-const tarEntry = (ids = ALLOWANCE.advisories, severity = 'high') =>
-  vulnerable('tar', ids.map(id => advisory('tar', id)), severity);
-
-const treeOf = dependencies => JSON.stringify({ name: 'graphdone', version: '0.0.0', dependencies });
-const tar = { tar: { version: '7.5.22' } };
-const tarViaSqlite = treeOf({
-  '@graphdone/server': {
-    version: '0.0.0',
-    dependencies: { sqlite3: { version: '6.0.1', dependencies: { 'node-gyp': { version: '12.4.0', dependencies: tar }, ...tar } } },
-  },
-});
-const noTar = treeOf({ '@graphdone/server': { version: '0.0.0' } });
-
-test('the allowance is the single, dated tar entry the owner approved', () => {
-  assert.equal(ALLOWANCE.package, 'tar');
-  assert.deepEqual([...ALLOWANCE.parents].sort(), ['node-gyp', 'sqlite3']);
-  assert.equal(ALLOWANCE.expires, '2027-03-01');
-  assert.equal(ALLOWANCE.advisories.length, 21);
-  assert.equal(new Set(ALLOWANCE.advisories).size, 21);
-  assert.match(ALLOWANCE.reason, /tar 8 breaks both \(#332\)/);
+test('there is no allowance any more', () => {
+  assert.equal(gate.ALLOWANCE, undefined);
 });
 
-test('tar reached only through sqlite3 and node-gyp, with only the listed advisories, passes', () => {
-  const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry() }), treeText: tarViaSqlite, now: BEFORE_EXPIRY });
+test('nothing vulnerable passes', () => {
+  const result = evaluateAudit({ auditText: auditOf({}) });
+  assert.equal(result.ok, true);
   assert.deepEqual(result.failures, []);
-  assert.equal(result.ok, true);
-  assert.equal(result.allowed.length, 1);
-  assert.equal(result.allowed[0].package, 'tar');
-  assert.equal(result.allowed[0].advisories.length, 21);
-  assert.equal(result.allowed[0].daysRemaining, 85);
-  assert.equal(result.notes.length, 0);
+  assert.match(formatReport(result), /Passed: no high or critical production advisories\./);
 });
 
-test('a subset of the listed advisories still passes', () => {
+test('a high advisory on tar fails like any other package', () => {
   const result = evaluateAudit({
-    auditText: auditOf({ tar: tarEntry(ALLOWANCE.advisories.slice(0, 3)) }), treeText: tarViaSqlite, now: BEFORE_EXPIRY,
+    auditText: auditOf({ tar: vulnerable('tar', [advisory('tar', 'GHSA-5qxq-cgm8-6j7r')]) }),
   });
-  assert.equal(result.ok, true);
-});
-
-test('tar reached through any other parent fails', () => {
-  const tree = treeOf({
-    '@graphdone/server': { version: '0.0.0', dependencies: { sqlite3: { version: '6.0.1', dependencies: tar } } },
-    'some-extractor': { version: '1.0.0', dependencies: tar },
-  });
-  const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry() }), treeText: tree, now: BEFORE_EXPIRY });
   assert.equal(result.ok, false);
-  assert.match(result.failures.join('\n'), /some-extractor/);
-});
-
-test('tar as a direct dependency of a workspace fails', () => {
-  const tree = treeOf({ '@graphdone/server': { version: '0.0.0', dependencies: tar } });
-  const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry() }), treeText: tree, now: BEFORE_EXPIRY });
-  assert.equal(result.ok, false);
-  assert.match(result.failures.join('\n'), /@graphdone\/server/);
-});
-
-test('tar missing from the dependency tree while audit flags it fails closed', () => {
-  const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry() }), treeText: noTar, now: BEFORE_EXPIRY });
-  assert.equal(result.ok, false);
-});
-
-test('tar with an advisory outside the listed set fails', () => {
-  const ids = [...ALLOWANCE.advisories, 'GHSA-aaaa-bbbb-cccc'];
-  const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry(ids) }), treeText: tarViaSqlite, now: BEFORE_EXPIRY });
-  assert.equal(result.ok, false);
-  assert.match(result.failures.join('\n'), /GHSA-aaaa-bbbb-cccc/);
-});
-
-test('tar flagged through another vulnerable package fails', () => {
-  const entry = tarEntry();
-  entry.via.push('minizlib');
-  const result = evaluateAudit({ auditText: auditOf({ tar: entry }), treeText: tarViaSqlite, now: BEFORE_EXPIRY });
-  assert.equal(result.ok, false);
+  assert.match(result.failures.join('\n'), /tar \(high\): GHSA-5qxq-cgm8-6j7r/);
 });
 
 test('any other high advisory fails', () => {
-  const result = evaluateAudit({
-    auditText: auditOf({ tar: tarEntry(), ws: vulnerable('ws', [advisory('ws', 'GHSA-37g9-w4hg-h9qr')]) }),
-    treeText: tarViaSqlite,
-    now: BEFORE_EXPIRY,
-  });
+  const result = evaluateAudit({ auditText: auditOf({ ws: vulnerable('ws', [advisory('ws', 'GHSA-37g9-w4hg-h9qr')]) }) });
   assert.equal(result.ok, false);
-  assert.equal(result.allowed.length, 1);
   assert.match(result.failures.join('\n'), /ws.*GHSA-37g9-w4hg-h9qr/);
 });
 
-test('a high package flagged only through tar is not covered by the allowance', () => {
+test('a high package flagged only through another package fails and names it', () => {
+  const result = evaluateAudit({ auditText: auditOf({ sqlite3: vulnerable('sqlite3', ['tar']) }) });
+  assert.equal(result.ok, false);
+  assert.match(result.failures.join('\n'), /sqlite3 \(high\): via tar/);
+});
+
+test('critical fails', () => {
   const result = evaluateAudit({
-    auditText: auditOf({ tar: tarEntry(), sqlite3: vulnerable('sqlite3', ['tar']) }),
-    treeText: tarViaSqlite,
-    now: BEFORE_EXPIRY,
-  });
-  assert.equal(result.ok, false);
-  assert.match(result.failures.join('\n'), /sqlite3/);
-});
-
-test('critical fails, including critical on tar', () => {
-  const other = evaluateAudit({
     auditText: auditOf({ 'cross-spawn': vulnerable('cross-spawn', [advisory('cross-spawn', 'GHSA-w3gc-668g-rf8f', 'critical')], 'critical') }),
-    treeText: noTar,
-    now: BEFORE_EXPIRY,
   });
-  assert.equal(other.ok, false);
-  assert.match(other.failures.join('\n'), /critical/);
-
-  const tarCritical = evaluateAudit({
-    auditText: auditOf({ tar: tarEntry(ALLOWANCE.advisories, 'critical') }), treeText: tarViaSqlite, now: BEFORE_EXPIRY,
-  });
-  assert.equal(tarCritical.ok, false);
-});
-
-test('after the expiry date the allowance no longer applies', () => {
-  const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry() }), treeText: tarViaSqlite, now: AFTER_EXPIRY });
   assert.equal(result.ok, false);
-  assert.equal(result.allowed.length, 0);
-  assert.match(result.failures.join('\n'), /expired.*2027-03-01/);
+  assert.match(result.failures.join('\n'), /critical/);
+  assert.match(formatReport(result), /Failed: 1 problem/);
 });
 
 test('moderate and low advisories do not fail the gate', () => {
   const result = evaluateAudit({
     auditText: auditOf({ hono: vulnerable('hono', [advisory('hono', 'GHSA-4m76-xfj5-7975', 'moderate')], 'moderate') }),
-    treeText: noTar,
-    now: BEFORE_EXPIRY,
   });
   assert.equal(result.ok, true);
   assert.equal(result.counts.moderate, 1);
 });
 
-test('unparseable or error output fails closed', () => {
-  const tree = tarViaSqlite;
-  for (const auditText of ['', 'not json', '{"error":{"code":"ENOAUDIT","summary":"audit endpoint returned an error"}}', '{"auditReportVersion":2}', '[]']) {
-    const result = evaluateAudit({ auditText, treeText: tree, now: BEFORE_EXPIRY });
-    assert.equal(result.ok, false, `audit output ${JSON.stringify(auditText)} must fail`);
-  }
-  for (const treeText of ['', 'not json', '{"error":{"code":"ELSPROBLEMS","summary":"invalid: tar"}}']) {
-    const result = evaluateAudit({ auditText: auditOf({ tar: tarEntry() }), treeText, now: BEFORE_EXPIRY });
-    assert.equal(result.ok, false, `ls output ${JSON.stringify(treeText)} must fail`);
-  }
+test('an unknown severity fails', () => {
+  const result = evaluateAudit({ auditText: JSON.stringify({ vulnerabilities: { odd: { ...vulnerable('odd', []), severity: 'severe' } }, metadata: { vulnerabilities: {} } }) });
+  assert.match(result.failures.join('\n'), /unknown severity "severe"/);
+  assert.equal(result.ok, false);
 });
 
-test('nothing vulnerable passes and says the allowance can be deleted', () => {
-  const result = evaluateAudit({ auditText: auditOf({}), treeText: noTar, now: BEFORE_EXPIRY });
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.failures, []);
-  assert.match(result.notes.join('\n'), /delete/i);
-  assert.match(result.notes.join('\n'), /tar/);
+test('unparseable or error output fails closed', () => {
+  for (const auditText of ['', 'not json', '{"error":{"code":"ENOAUDIT","summary":"audit endpoint returned an error"}}', '{"auditReportVersion":2}', '[]']) {
+    const result = evaluateAudit({ auditText });
+    assert.equal(result.ok, false, `audit output ${JSON.stringify(auditText)} must fail`);
+  }
 });
