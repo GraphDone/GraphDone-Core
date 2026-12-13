@@ -20,7 +20,7 @@ flowchart LR
 | Path | What it is |
 | --- | --- |
 | [`verify-release.test.mjs`](verify-release.test.mjs) | Tests [`scripts/verify-release.mjs`](../../../scripts/verify-release.mjs): tag format, semver order, every manifest carries the tag version, all required checks passed (the newest run decides), "latest" handling, and only main-line commits count. Also runs the CLI against throwaway Git repositories. |
-| [`audit-production.test.mjs`](audit-production.test.mjs) | Tests [`scripts/audit-production.mjs`](../../../scripts/audit-production.mjs) with synthetic `npm audit` output: any high or critical advisory, `tar` included, fails; moderate and low pass; output that cannot be read fails. |
+| [`audit-production.test.mjs`](audit-production.test.mjs) | Tests [`scripts/audit-production.mjs`](../../../scripts/audit-production.mjs) with synthetic `npm audit` and `npm ls` output: the `tar` allowance passes only through `sqlite3` or `node-gyp`, only for its listed advisories and only until it expires; any other high or critical advisory, and output that cannot be read, fails. |
 | [`workflows.test.mjs`](workflows.test.mjs) | Docker validation builds cannot push; there is no deploy workflow (graphdone.com deploys from the hosted build's repository); releases run only for version tags, after the source gate, from the verified commit; every required job (including UI fit) can fail CI; the Security Scan runs the production audit gate; public artifacts exclude raw browser traces. |
 
 ## How to run
