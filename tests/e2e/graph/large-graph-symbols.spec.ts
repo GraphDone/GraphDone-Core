@@ -612,7 +612,6 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
     const { budgetMs } = budget;
     await recordMainThread();
     const started = Date.now();
-    const mainThread = mainThreadSummary;
     const ms = await page
       .evaluate(measureGraphZoom, {
         x: denseTarget.positionX,
@@ -628,7 +627,7 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
           wallMs: Date.now() - started,
           calibrationMs,
           budgetMs,
-          mainThread: await mainThread(),
+          mainThread: await mainThreadSummary(),
         });
         await denseEvidence().catch(() => {}); // never hide the zoom's own error
         throw error;

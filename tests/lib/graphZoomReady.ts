@@ -254,6 +254,23 @@ export function zoomBudget(calibrationMs: number) {
 // summarizeMainThread turns the raw entries into the timing file's mainThread.
 // Work that ended before the record started is not in it. A recorder failure
 // is caught by the spec, so it never replaces the zoom's own result.
+//
+// Reading it:
+// - startMs is from the record's start. A frame that began before the zoom and
+//   ended inside it has a negative startMs; the two frames the read waits after
+//   the zoom are in it too, so a startMs past the zoom's elapsed time is after
+//   the zoom. The totals include both.
+// - A script entry names the entry point the browser ran (an rAF callback, a
+//   timer, an event listener), with its URL and character position in the
+//   built bundle, not the app function that was slow. The minimap zoom starts a
+//   d3 transition, so its work shows as d3's timer callback: a lead, not a
+//   verdict on which function stalled.
+// - Work done synchronously inside the page.evaluate call itself is not a
+//   task the browser reports: at best it shows as a long frame with no
+//   scripts, zero blocking and no long task, and with no frame to draw it is
+//   not recorded at all. Today the zoom call does almost nothing synchronously,
+//   so a long frame with no scripts is a stall outside any script (style,
+//   layout, paint or the browser), unless that changes.
 export type MainThreadScript = {
   invoker: string;
   invokerType: string;
@@ -355,7 +372,12 @@ export function startMainThreadRecord() {
 export async function readMainThreadRecord(): Promise<MainThreadRecord | null> {
   const record = (window as Window & { __mainThreadRecord?: any }).__mainThreadRecord;
   if (!record) return null;
-  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
+  // At most 2 s: a page that stopped drawing must not hold the test until its
+  // timeout and replace the zoom's own error.
+  await new Promise<void>(resolve => {
+    setTimeout(resolve, 2000);
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  });
   record.stop();
   delete (window as Window & { __mainThreadRecord?: any }).__mainThreadRecord;
   const { supported, frames, tasks, dropped } = record;
