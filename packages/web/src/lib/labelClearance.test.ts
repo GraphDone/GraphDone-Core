@@ -26,8 +26,8 @@ import {
   placeGraphLabels,
   spreadForLabels,
   SPREAD_SLACK,
-  type LabelCard,
   WIRE_CLEAR_CHECKS,
+  type LabelCard,
   type LabelEdge,
 } from './labelClearance';
 import { organizeTopology } from './topologyOrganization';
@@ -426,7 +426,7 @@ describe('organizeWithLabelRoom keeps wires off cards (#283)', () => {
   });
 });
 
-describe('clearWiresOffCards: the rules a move must keep', () => {
+describe('clearWiresOffCards: what a move is judged by', () => {
   // Three cards in a row, a wire from the first to the last. The middle card
   // sits 60 below the wire: clear of it when it is 80 high (zoom 0.5 here),
   // on it when it is 160 high (100%).
@@ -452,11 +452,16 @@ describe('clearWiresOffCards: the rules a move must keep', () => {
 
   it('keeps no move that makes the layout fit the screen worse, before any floor', () => {
     // A wide, short screen: the layout's height decides the fit, so moving the
-    // middle card further off the row frames the graph further out.
+    // middle card off the row frames the graph further out (0.269 to 0.230 at
+    // height 60). Both fits are under every zoom floor (0.65 and 0.34), so a
+    // fit compared after the floor clamps it would see no change and take the move.
     const positions = start();
-    const framing = options({ width: 4000, height: 260 });
-    const moved = clearWiresOffCards(nodes, positions, wire, framing, 1, { remaining: WIRE_CLEAR_CHECKS });
-    expect(moved).toBe(positions);
-    expect(framedZoom(nodes, moved, framing, 0)).toBe(framedZoom(nodes, positions, framing, 0));
+    expect(through(positions, 1)).toEqual(['e × b']);
+    const roomy = clearWiresOffCards(nodes, positions, wire, options({ width: 4000, height: 4000 }), 1, { remaining: WIRE_CLEAR_CHECKS });
+    expect(roomy.get('b')).not.toEqual(positions.get('b'));
+    const framing = options({ width: 4000, height: 60 });
+    expect(framedZoom(nodes, roomy, framing, 0)).toBeLessThan(framedZoom(nodes, positions, framing, 0));
+    expect(framedZoom(nodes, positions, framing, 0)).toBeLessThan(SMALL_GRAPH_ZOOM_FLOOR);
+    expect(clearWiresOffCards(nodes, positions, wire, framing, 1, { remaining: WIRE_CLEAR_CHECKS })).toBe(positions);
   });
 });
