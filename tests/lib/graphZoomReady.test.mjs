@@ -103,3 +103,14 @@ test('a browser without Long Animation Frames reports that, not zero work', () =
   assert.equal(summary.supported.longAnimationFrame, false);
   assert.equal(summary.longFrames, 0);
 });
+
+test('the longest frames are written rounded to a tenth of a millisecond', () => {
+  const summary = summarizeMainThread({
+    supported: { longAnimationFrame: true, longTask: true },
+    frames: [frame(0, 210.20000000001164, [script('zoom', 150.04999999999)])],
+    tasks: [],
+    dropped: 0,
+  });
+  assert.equal(summary.longestFrames[0].durationMs, 210.2);
+  assert.equal(summary.longestFrames[0].scripts[0].durationMs, 150);
+});

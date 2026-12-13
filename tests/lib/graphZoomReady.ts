@@ -252,6 +252,8 @@ export function zoomBudget(calibrationMs: number) {
 // would slow the very zoom it measures. startMainThreadRecord runs in the
 // app's page just before the zoom, readMainThreadRecord just after, and
 // summarizeMainThread turns the raw entries into the timing file's mainThread.
+// Work that ended before the record started is not in it. A recorder failure
+// is caught by the spec, so it never replaces the zoom's own result.
 export type MainThreadScript = {
   invoker: string;
   invokerType: string;
@@ -290,16 +292,21 @@ export function startMainThreadRecord() {
       longAnimationFrame: types.includes('long-animation-frame'),
       longTask: types.includes('longtask'),
     },
-    frames: [] as unknown[],
-    tasks: [] as unknown[],
+    frames: [] as { durationMs: number; [key: string]: unknown }[],
+    tasks: [] as { durationMs: number; [key: string]: unknown }[],
     dropped: 0,
     observers: [] as PerformanceObserver[],
     flush: () => {},
     stop: () => {},
   };
-  const keep = (list: unknown[], entry: unknown) => {
-    if (list.length < limit) list.push(entry);
-    else record.dropped++;
+  // Past the limit the shortest entry gives way, so a late stall is kept.
+  type Timed = { durationMs: number; [key: string]: unknown };
+  const keep = (list: Timed[], entry: Timed) => {
+    if (list.length < limit) return void list.push(entry);
+    record.dropped++;
+    let shortest = 0;
+    for (let i = 1; i < list.length; i++) if (list[i].durationMs < list[shortest].durationMs) shortest = i;
+    if (list[shortest].durationMs < entry.durationMs) list[shortest] = entry;
   };
   const take = (entry: Raw) => {
     if (entry.startTime + entry.duration < origin) return;
@@ -341,9 +348,14 @@ export function startMainThreadRecord() {
   w.__mainThreadRecord = record;
 }
 
-export function readMainThreadRecord(): MainThreadRecord | null {
+// A long animation frame is reported only after the frame is presented, a
+// frame or two after the work: a zoom that settles in the frame after a stall
+// would otherwise lose it. Two more frames and a task pass before the read
+// (outside the timed zoom).
+export async function readMainThreadRecord(): Promise<MainThreadRecord | null> {
   const record = (window as Window & { __mainThreadRecord?: any }).__mainThreadRecord;
   if (!record) return null;
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
   record.stop();
   delete (window as Window & { __mainThreadRecord?: any }).__mainThreadRecord;
   const { supported, frames, tasks, dropped } = record;
@@ -395,6 +407,16 @@ export function summarizeMainThread(record: MainThreadRecord | null, top = 8) {
       })),
     longestFrames: [...record.frames]
       .sort((a, b) => b.durationMs - a.durationMs)
-      .slice(0, top),
+      .slice(0, top)
+      .map(frame => ({
+        ...frame,
+        durationMs: roundMs(frame.durationMs),
+        blockingMs: roundMs(frame.blockingMs),
+        scripts: frame.scripts.map(script => ({
+          ...script,
+          durationMs: roundMs(script.durationMs),
+          forcedStyleAndLayoutMs: roundMs(script.forcedStyleAndLayoutMs),
+        })),
+      })),
   };
 }
