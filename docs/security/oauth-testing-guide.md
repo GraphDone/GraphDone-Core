@@ -6,26 +6,33 @@ This page says which parts are tested automatically, which are not, and how to c
 
 ## What is tested automatically
 
-| Test | What it checks | Run it |
-| --- | --- | --- |
-| `packages/server/tests/oauth-identity.test.ts` | Linking a provider identity to an account, and refusing unsafe links | `npm test -w @graphdone/server` |
-| `packages/server/tests/oauth-profiles.test.ts` | Reading provider profiles, trusting only a verified provider email | same |
-| `packages/server/tests/oauth-strategies.test.ts` | Start-up fails when a provider is only partly configured | same |
-| `tests/e2e/admin/oauth-provider-config.spec.ts` | The admin panel's OAuth Providers tab: the three providers, enable toggles, client ID and secret inputs, callback URLs, saving | `npx playwright test tests/e2e/admin/oauth-provider-config.spec.ts` |
+| Test | What it checks |
+| --- | --- |
+| `packages/server/tests/oauth-strategies.test.ts` | For Google, GitHub and LinkedIn through Passport: the authorize redirect and its session-bound state, the callback with a stubbed token exchange and profile fetch, replay refused, malformed, failed, oversized or aborted profile responses refused, and start-up failing when a provider is only partly configured |
+| `packages/server/tests/oauth-identity.test.ts` | Linking a provider identity to an account, refusing unsafe links, and the real HTTP callback handler through to the sign-in handover |
+| `packages/server/tests/oauth-profiles.test.ts` | Reading provider profiles, and trusting a provider email only when it is verified and the provider is authoritative for it |
+| `tests/e2e/admin/oauth-provider-config.spec.ts` | The admin panel's OAuth Providers tab shows the three providers, their toggles, client ID and secret inputs, callback URLs and a Save button |
 
-The identity rules these tests hold the server to are in [OAUTH_IDENTITY.md](../quality/OAUTH_IDENTITY.md).
+Run the server tests with `npm test -w @graphdone/server`. The admin spec runs against a running stack with
+`npx playwright test tests/e2e/admin/oauth-provider-config.spec.ts`; no CI sequence runs it. The identity rules
+these tests hold the server to are in [OAUTH_IDENTITY.md](../quality/OAUTH_IDENTITY.md).
 
 ## What is not automated
 
-No test runs a full round trip with a provider, real or mocked: authorize, callback, token exchange, profile
-fetch and the signed-in page. A change to that path needs the manual check below with each provider it touches.
+No test signs in through a real provider, and none drives a browser through a provider sign-in to the signed-in
+page. Check a provider by hand when you change its app settings or the sign-in page.
 
 ## Checking a provider by hand
 
-1. Create a test OAuth app with the provider and set its callback URL to the one the admin panel shows for it.
-   [The setup guide](oauth-setup-guide.md) lists the credentials and environment variables.
-2. Start GraphDone, enable the provider in the admin panel, and enter the client ID and secret.
-3. Sign in with the provider from the sign-in page.
+Sign-in reads each provider from the server's environment at start-up, not from the admin panel: the panel's
+OAuth tab stores values that sign-in does not use.
+
+1. Create a test OAuth app with the provider. Set `<PROVIDER>_CLIENT_ID` and `<PROVIDER>_CLIENT_SECRET`
+   (`GOOGLE_`, `GITHUB_` or `LINKEDIN_`) in `.env`, as [the setup guide](oauth-setup-guide.md) describes.
+2. Give the app the callback URL the server uses: `<PROVIDER>_CALLBACK_URL` if you set it, otherwise the default
+   in `packages/server/src/auth/oauth-strategies.ts` (`https://localhost:4128/auth/<provider>/callback` for
+   Google and GitHub, `http://localhost:4127/auth/linkedin/callback` for LinkedIn).
+3. Restart the server, then sign in with the provider from the sign-in page.
 4. Check that the account was created, or linked to the existing account with the same verified email.
 5. Sign out, sign in again, and check that you reach the same account.
 
@@ -34,10 +41,9 @@ fetch and the signed-in page. A change to that path needs the manual check below
 | Message or symptom | Cause | Fix |
 | --- | --- | --- |
 | `Google OAuth client secret required` (or GitHub, LinkedIn) at start-up | The provider has a client ID but no secret | Set both, or neither |
-| `Verified provider email required; use an existing sign-in method` | The provider account's email is not verified, or not shared | Verify the email with the provider and make it visible, or sign in another way |
-| `OAuth account linking requires a persistent authentication database` | The auth database is in memory, not in a file | Point the auth database at a file |
-| The provider reports a redirect URI mismatch | The app's callback URL differs from GraphDone's | Copy the callback URL exactly, including `https` and any trailing slash |
-| LinkedIn refuses more test users | A LinkedIn app in development mode allows 100 users | Submit the app for LinkedIn's verification |
+| `Verified provider email required; use an existing sign-in method` | The provider's email is not verified, or the provider does not vouch for it (for example a Google account with an address outside Google and no hosted domain) | Sign in with an existing method (email or password) instead |
+| The provider's sign-in button is greyed out, or there are no provider buttons at all | The server started without that provider's client ID and secret (with no provider set, the buttons are hidden) | Set them in `.env` and restart the server |
+| The provider reports a redirect URI mismatch | The app's callback URL differs from the one the server uses | Use the URL from step 2 exactly, including `http` or `https` and the port |
 
 ## Links
 
