@@ -99,14 +99,22 @@ test('JOURNEY zoom over controls: a wheel or pinch that starts on a floating but
     expect(await scale(page), `a pinch with both fingers starting on "${name}" zooms out (k ${before} →)`).toBeLessThan(before / 1.2);
     expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
 
-    // One finger on the canvas first, the second lands on the button.
-    await reset(page);
+    // One finger on the canvas, one on the button, in either order. Both
+    // fingers move, so the button finger's moves must reach the graph too: with
+    // only the canvas finger counted, the pinch zooms half as much.
     const canvas = await canvasBeside(page, at);
-    const start = await scale(page);
-    const meet = toward(canvas, at, 0.7);
-    await pinch(page, [canvas], [canvas, at], t => [toward(canvas, meet, t), at]);
-    expect(await scale(page), `a pinch whose second finger lands on "${name}" zooms out (k ${start} →)`).toBeLessThan(start / 1.2);
-    expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
+    const meet = toward(canvas, at, 0.5);
+    const buttonEnd = toward(at, meet, 0.6);
+    for (const order of ['canvas first', 'button first'] as const) {
+      await reset(page);
+      const start = await scale(page);
+      const first = order === 'canvas first' ? [canvas] : [at];
+      await pinch(page, first, [canvas, at], t => [toward(canvas, meet, t), toward(at, buttonEnd, t)]);
+      // The two fingers close from |canvas-at| to 0.2 of it: k drops about 5x
+      // when both count, about 2x when only the canvas finger does.
+      expect(await scale(page), `a pinch with one finger on "${name}", ${order}, zooms out with both fingers (k ${start} →)`).toBeLessThan(start / 3);
+      expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
+    }
   }
 
   // A tap still belongs to the button.

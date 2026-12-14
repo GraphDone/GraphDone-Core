@@ -4622,14 +4622,23 @@ export function InteractiveGraphVisualization({ onResetLayout, onNodeSelected, i
       const handler = svg && d3.select(svg).on(`${type}.zoom`);
       if (svg && handler) handler.call(svg, event, (svg as any).__data__);
     };
-    const onControl = (event: Event) => Boolean((event.target as Element | null)?.closest?.('[data-graph-zoom-through]'));
+    const isControl = (target: EventTarget | null) => Boolean((target as Element | null)?.closest?.('[data-graph-zoom-through]'));
+    const onControl = (event: Event) => isControl(event.target);
     const wheel = (event: WheelEvent) => { if (onControl(event)) forward('wheel', event); };
+    // A pinch counts once two fingers are down and either is on a control,
+    // whichever landed first. When the second finger lands on the canvas, the
+    // svg handles that touchstart itself (d3 takes both fingers from
+    // event.touches); only the control finger's later moves and ends need
+    // forwarding, or d3 would ignore that finger and keep the gesture open.
     const start = (event: TouchEvent) => {
-      if (!onControl(event) || event.touches.length < 2) return;
+      if (event.touches.length < 2 || !Array.from(event.touches).some(touch => isControl(touch.target))) return;
       pinching = true;
-      forward('touchstart', event);
+      if (onControl(event)) forward('touchstart', event);
     };
     const move = (event: TouchEvent) => { if (pinching && onControl(event)) forward('touchmove', event); };
+    // If a control unmounts mid-pinch (the phone column hides when a card's
+    // sheet opens), its finger's end never reaches document; the next gesture
+    // that lifts every finger clears the state.
     const end = (event: TouchEvent) => {
       if (pinching && onControl(event)) forward(event.type, event);
       if (event.touches.length === 0) pinching = false;
