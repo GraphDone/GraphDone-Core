@@ -71,14 +71,21 @@ const PINCH_NEAR = 40, PINCH_FAR = 64;
 async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 'out') {
   const before = await camera(page);
   let at: { x: number; y: number };
-  let fingers: number[] = [];
+  // Read before the gesture: afterwards the graph has scaled round the centre,
+  // and a pinch that started on bare canvas beside a card reads as a card.
+  let startedOn = '';
+  const where = async (fingers: number[]) => {
+    const contacts = [];
+    for (const r of fingers) for (const dx of [-r, r]) contacts.push(`${dx > 0 ? '+' : ''}${dx}: ${await landsOn(page, at.x + dx, at.y)}`);
+    startedOn = `${await landsOn(page, at.x, at.y)}${contacts.length ? '; fingers ' + contacts.join(', ') : ''}`;
+  };
   if (await isTouch(page)) {
     const point = await canvasPoint(page, atX, atY, [PINCH_NEAR, PINCH_FAR]);
     // Pinching at the target instead would start a finger on the card, which
     // drags it rather than zooming: say so rather than fail later as "no zoom".
     if (!point) throw new Error(`no bare canvas for a pinch near ${Math.round(atX)},${Math.round(atY)} (lands on ${await landsOn(page, atX, atY)}; camera k=${before.k})`);
     const { x, y } = at = point;
-    fingers = [PINCH_NEAR, PINCH_FAR];
+    await where([PINCH_NEAR, PINCH_FAR]);
     const [from, to] = direction === 'in' ? [PINCH_NEAR, PINCH_FAR] : [PINCH_FAR, PINCH_NEAR];
     // Not touchContacts.ts's touchGesture: it turns touch emulation on in its own
     // CDP session, and detaching that session turns the page's pointer back to
@@ -100,15 +107,13 @@ async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 
     }
   } else {
     const { x, y } = at = (await canvasPoint(page, atX, atY)) ?? { x: atX, y: atY };
+    await where([]);
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, direction === 'in' ? -240 : 240);
   }
   await page.waitForTimeout(450);
   const after = await camera(page);
-  const lands = async (dx: number) => `${dx > 0 ? '+' : ''}${dx}: ${await landsOn(page, at.x + dx, at.y)}`;
-  const contacts = [];
-  for (const r of fingers) contacts.push(await lands(-r), await lands(r));
-  return `k ${before.k}->${after.k} page scale ${after.page} at ${Math.round(at.x)},${Math.round(at.y)} (${await landsOn(page, at.x, at.y)}${contacts.length ? '; fingers ' + contacts.join(', ') : ''})`;
+  return `k ${before.k}->${after.k} page scale ${after.page} at ${Math.round(at.x)},${Math.round(at.y)} (started on ${startedOn})`;
 }
 
 /** The graph camera's zoom and the browser's own page zoom, for failure messages. */
