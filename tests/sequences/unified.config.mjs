@@ -127,9 +127,10 @@ export const SEQUENCES = {
   // ZOOM OUT (#277): from the Welcome graph to the projects, every step must show
   // readable text and the levels go items → graph → neighbouring graphs →
   // projects, on desktop, iPad and iPhone. Needs the example project new
-  // workspaces get.
+  // workspaces get. With it, zoom-over-controls (#349): a wheel or pinch that
+  // starts on a floating graph button zooms the graph.
   'zoom-out': { adapter: 'playwright', title: 'Zoom out — every level labelled, items to projects', args: [
-    'tests/e2e/journeys/zoom-out.spec.ts', '--project=journeys', '--project=journeys-ipad', '--project=journeys-iphone',
+    'tests/e2e/journeys/zoom-out.spec.ts', 'tests/e2e/journeys/zoom-over-controls.spec.ts', '--project=journeys', '--project=journeys-ipad', '--project=journeys-iphone',
     '--workers=1', '--retries=0', '--trace=retain-on-failure',
   ], blocking: true },
   // The phone pinch journey needs the browser-local starter workspace that is

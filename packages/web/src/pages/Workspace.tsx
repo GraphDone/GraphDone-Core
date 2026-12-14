@@ -416,8 +416,9 @@ export function Workspace() {
            <button
              data-testid="graph-zoom-extents"
              data-graph-fit-obstacle="true"
+             data-graph-zoom-through="true"
              onClick={() => (window as any).triggerZoomToFit?.()}
-             className="absolute top-3 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-gray-600 bg-gray-900/90 text-gray-200 hover:text-white hover:border-green-400 transition-colors"
+             className="touch-none absolute top-3 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-gray-600 bg-gray-900/90 text-gray-200 hover:text-white hover:border-green-400 transition-colors"
              title="Zoom to fit — frame all nodes"
              aria-label="Zoom to fit — frame all nodes"
            >
@@ -428,9 +429,10 @@ export function Workspace() {
            <button
              data-testid="graph-organize"
              data-graph-fit-obstacle="true"
+             data-graph-zoom-through="true"
              disabled={!currentGraph || !canEditGraph(currentGraph.id)}
              onClick={() => (window as any).__organizeGraph?.()}
-             className="absolute top-28 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-teal-500/60 bg-gray-900/90 text-teal-200 hover:text-white hover:border-teal-300 transition-colors"
+             className="touch-none absolute top-28 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-teal-500/60 bg-gray-900/90 text-teal-200 hover:text-white hover:border-teal-300 transition-colors"
              title="Organize around connections — place hubs centrally"
              aria-label="Organize around connections"
            >
@@ -443,8 +445,9 @@ export function Workspace() {
            <button
              data-testid="graph-layout-toggle"
              data-graph-fit-obstacle="true"
+             data-graph-zoom-through="true"
              onClick={toggleLayoutMode}
-             className={`hidden md:flex absolute top-16 left-3 z-40 items-center justify-center w-10 h-10 rounded-full shadow-lg backdrop-blur-sm border transition-colors ${
+             className={`touch-none hidden md:flex absolute top-16 left-3 z-40 items-center justify-center w-10 h-10 rounded-full shadow-lg backdrop-blur-sm border transition-colors ${
                layoutMode === 'hierarchical'
                  ? 'bg-blue-600/90 border-blue-400 text-white hover:bg-blue-500/90'
                  : 'bg-gray-900/90 border-gray-600 text-gray-300 hover:text-white hover:border-blue-400'
@@ -502,8 +505,9 @@ export function Workspace() {
       {viewMode === 'graph' && currentGraph && !showMiniMap && !isMobile && createPortal(
         <button
           data-graph-fit-obstacle="true"
+          data-graph-zoom-through="true"
           onClick={() => setShowMiniMap(true)}
-          className="fixed bottom-4 right-4 bg-gray-800/90 backdrop-blur-sm border border-gray-600 rounded-lg p-3 shadow-xl hover:bg-gray-700/90 transition-all duration-200 z-50"
+          className="touch-none fixed bottom-4 right-4 bg-gray-800/90 backdrop-blur-sm border border-gray-600 rounded-lg p-3 shadow-xl hover:bg-gray-700/90 transition-all duration-200 z-50"
           title="Show Mini-Map"
         >
           <Map className="h-5 w-5 text-gray-400" />

@@ -4607,6 +4607,48 @@ export function InteractiveGraphVisualization({ onResetLayout, onNodeSelected, i
     return () => window.removeEventListener('resize', placeMenu);
   }, [contextMenuPosition, undoLabel]);
 
+  // A wheel or a two-finger pinch that starts on a small floating control
+  // ([data-graph-zoom-through]: Fit, Lock, the layout and minimap buttons) zooms
+  // the graph as it does on bare canvas (#349). The controls are siblings of the
+  // svg, so their events never reach d3-zoom; this hands the real event to
+  // d3-zoom's own handler, so its filter, preventDefault and sourceEvent behave
+  // as for a canvas gesture. The mouse and single fingers are never forwarded,
+  // so taps and clicks stay the control's. Panels with their own content (the
+  // minimap, the view sheet, [data-lod-controls]) do not opt in.
+  useEffect(() => {
+    let pinching = false;
+    const forward = (type: string, event: Event) => {
+      const svg = svgRef.current;
+      const handler = svg && d3.select(svg).on(`${type}.zoom`);
+      if (svg && handler) handler.call(svg, event, (svg as any).__data__);
+    };
+    const onControl = (event: Event) => Boolean((event.target as Element | null)?.closest?.('[data-graph-zoom-through]'));
+    const wheel = (event: WheelEvent) => { if (onControl(event)) forward('wheel', event); };
+    const start = (event: TouchEvent) => {
+      if (!onControl(event) || event.touches.length < 2) return;
+      pinching = true;
+      forward('touchstart', event);
+    };
+    const move = (event: TouchEvent) => { if (pinching && onControl(event)) forward('touchmove', event); };
+    const end = (event: TouchEvent) => {
+      if (pinching && onControl(event)) forward(event.type, event);
+      if (event.touches.length === 0) pinching = false;
+    };
+    const options = { passive: false, capture: true } as const;
+    document.addEventListener('wheel', wheel, options);
+    document.addEventListener('touchstart', start, options);
+    document.addEventListener('touchmove', move, options);
+    document.addEventListener('touchend', end, options);
+    document.addEventListener('touchcancel', end, options);
+    return () => {
+      document.removeEventListener('wheel', wheel, options);
+      document.removeEventListener('touchstart', start, options);
+      document.removeEventListener('touchmove', move, options);
+      document.removeEventListener('touchend', end, options);
+      document.removeEventListener('touchcancel', end, options);
+    };
+  }, []);
+
   // Mini-map click → pan the main view to that graph point at current zoom
   useEffect(() => {
     (window as any).miniMapNavigate = (graphX: number, graphY: number) => {

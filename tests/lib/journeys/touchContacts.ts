@@ -4,7 +4,7 @@ export type TouchPoint = { x: number; y: number };
 
 type SendContacts = (type: 'touchStart' | 'touchMove', points: TouchPoint[]) => Promise<void>;
 
-async function withTouchContacts(page: Page, start: TouchPoint[], move: (send: SendContacts) => Promise<void>) {
+export async function withTouchContacts(page: Page, start: TouchPoint[], move: (send: SendContacts) => Promise<void>) {
   // Touch comes from the project (a device preset with hasTouch). Do not turn
   // touch emulation on here: this CDP session is detached after the gesture,
   // and detaching a session that set it turns the page back to a mouse
