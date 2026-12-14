@@ -24,7 +24,7 @@ graph TB
     
     subgraph "API Layer"
         GQL[GraphQL Server<br/>Apollo Server + @neo4j/graphql<br/>Auto-generated resolvers<br/>WebSocket subscriptions<br/>Port 4127]
-        CORE[Core Graph Engine<br/>@graphdone/core package<br/>Priority algorithms]
+        CORE[Shared contracts<br/>@graphdone/core package<br/>Agent API, operations]
     end
     
     subgraph "Data Layer"
@@ -53,76 +53,22 @@ graph TB
 
 ## Core Components Deep Dive
 
-### Graph Engine (@graphdone/core)
+### Shared contracts (@graphdone/core)
 
-The graph engine is the heart of GraphDone, implementing all graph operations and algorithms.
-
-```mermaid
-classDiagram
-    class Graph {
-        -nodes: Map~NodeId, Node~
-        -edges: Map~EdgeId, Edge~
-        -adjacencyList: Map~NodeId, Set~NodeId~~
-        +addNode(params) Node
-        +removeNode(nodeId) boolean
-        +addEdge(params) Edge
-        +removeEdge(edgeId) boolean
-        +findPath(start, end) NodeId[]
-        +findShortestPath(start, end) NodeId[]
-        +detectCycles() NodeId[][]
-        +getConnectedComponents() NodeId[][]
-        +getNodesByPriority(threshold) Node[]
-        +getNodesByType(type) Node[]
-        +getNodesByContributor(id) Node[]
-        +topologicalSort() NodeId[]
-    }
-    
-    class Node {
-        +id: NodeId
-        +type: NodeType
-        +title: string
-        +description?: string
-        +priority: Priority
-        +position: SphericalCoordinate
-        +status: NodeStatus
-        +contributors: ContributorId[]
-        +dependencies: NodeId[]
-        +dependents: NodeId[]
-        +metadata?: object
-        +createdAt: Date
-        +updatedAt: Date
-        
-        +updatePriority(updates) void
-        +addContributor(id) void
-        +removeContributor(id) void
-        +addDependency(id) void
-        +removeDependency(id) void
-        +updateStatus(status) void
-        +calculateInfluence() number
-        +getPathToCenter() NodeId[]
-    }
-    
-    class PriorityCalculator {
-        -executiveWeight: 0.4
-        -individualWeight: 0.3
-        -communityWeight: 0.3
-        
-        +calculate(priority) Priority
-        +migratePriority(current, boost, time) Priority
-        +calculateRadiusFromPriority(priority) number
-        +calculateInfluence(node, graph) number
-        +propagatePriorityChanges(node, graph) void
-    }
-    
-    Graph *-- Node
-    Graph *-- Edge
-    Node *-- Priority
-    PriorityCalculator ..> Priority
-```
+`@graphdone/core` holds small contracts the server and the web app share: the
+agent discovery document and limits, the prompt a user copies to connect an
+agent, the display assignee of an item, and the operations service behind
+`/api/ops`. It holds no graph model. Work items and relationships live in Neo4j;
+the server reads and writes them through the GraphQL schema `@neo4j/graphql`
+generates, and the MCP server through its own `GraphService`.
 
 ### Priority System Implementation
 
-The priority system implements the democratic prioritization philosophy through mathematical algorithms.
+The priority system implements the democratic prioritization philosophy. Today
+only the weighted formula is implemented: the MCP server's `GraphService`
+computes it in Cypher (`packages/mcp-server/src/services/graph-service.ts`). The
+spatial positioning and migration below are the design; the server stores a
+fixed radius and does not move items by priority yet.
 
 ```mermaid
 graph TB
@@ -178,7 +124,7 @@ sequenceDiagram
     participant User2 as User 2 (Mobile)
     participant Agent as AI Agent
     participant WS as WebSocket Hub
-    participant Graph as Graph Engine
+    participant Graph as GraphQL API
     participant DB as Database
     participant Priority as Priority Engine
     
