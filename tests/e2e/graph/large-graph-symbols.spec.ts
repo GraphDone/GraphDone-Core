@@ -14,6 +14,7 @@ import {
   RUNNER_REFERENCE_MS,
   startMainThreadRecord,
   summarizeMainThread,
+  describeMainThread,
   zoomBudget,
 } from '../../lib/graphZoomReady';
 import {
@@ -295,19 +296,25 @@ test('2000 loaded items and 5000 relationships survive overview and detail zoom 
       })
       .catch(async error => {
         // The zoom gave up (its own cap): keep what the main thread did.
+        const mainThread = await mainThreadSummary().catch(() => null);
         await writeTiming({
           elapsed: null,
           zoomError: String(error),
           wallMs: Date.now() - start,
-          mainThread: await mainThreadSummary(),
+          mainThread,
         }).catch(() => {}); // never hide the zoom's own error
+        if (mainThread && error instanceof Error)
+          error.message += `\nZoom ${timings.length} to ${scale}: ${describeMainThread(mainThread)}`;
         throw error;
       });
     const wallMs = Date.now() - start;
     const mainThread = await mainThreadSummary();
     const settledPresentation = await presentation();
     await writeTiming({ elapsed, wallMs, settledPresentation, mainThread });
-    expect(elapsed, budget.describe('Zoom')).toBeLessThan(budgetMs);
+    expect(
+      elapsed,
+      `${budget.describe('Zoom')}\nZoom ${timings.length} to ${scale}, ${Math.round(wallMs)} ms wall: ${describeMainThread(mainThread)}`
+    ).toBeLessThan(budgetMs);
     if (scale > 1) {
       expect(settledPresentation.kind).toBe('items');
       expect(settledPresentation.itemScale).toBe(scale);
