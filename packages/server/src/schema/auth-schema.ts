@@ -131,20 +131,6 @@ export const authTypeDefs = gql`
     defaultAccounts: [DefaultAccount!]!
   }
 
-  type OAuthProvider {
-    provider: String!
-    providerId: String!
-    email: String
-    name: String
-    avatar: String
-    createdAt: String!
-  }
-
-  input OAuthLoginInput {
-    provider: String!
-    code: String!
-  }
-
   # OAuth Provider Configuration (Admin Only)
   type OAuthProviderConfig {
     provider: String!
@@ -193,9 +179,6 @@ export const authTypeDefs = gql`
     
     # Get graphs in a specific folder
     folderGraphs(folderId: String!): [GraphFolderMapping!]!
-
-    # Get OAuth providers for current user
-    myOAuthProviders: [OAuthProvider!]!
 
     # Get OAuth provider configurations (Admin only)
     oauthProviderConfigs: [OAuthProviderConfig!]!
@@ -263,10 +246,6 @@ export const authTypeDefs = gql`
     
     # Reorder graphs within folder
     reorderGraphsInFolder(folderId: String!, graphOrders: [GraphOrderInput!]!): MessageResponse!
-
-    # OAuth mutations
-    oauthLogin(input: OAuthLoginInput!): AuthPayload!
-    unlinkOAuthProvider(provider: String!): MessageResponse!
 
     # OAuth provider configuration mutations (Admin only)
     updateOAuthProviderConfig(input: OAuthProviderConfigInput!): OAuthProviderConfig!

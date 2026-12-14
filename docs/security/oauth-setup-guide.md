@@ -314,10 +314,10 @@ Current implementation status:
 ### ✅ Completed
 - [x] OAuth npm packages installed
 - [x] SQLite schema with oauth_providers table
-- [x] OAuth helper methods in sqlite-auth.ts
+- [x] Sign-in account lookup and linking (`findOrCreateUserFromOAuth` in sqlite-auth.ts, `oauth-account.ts`)
 - [x] OAuth strategy configurations
-- [x] GraphQL schema with OAuth types
-- [x] OAuth resolvers
+- [x] GraphQL types for the admin provider settings (`OAuthProviderConfig`)
+- [x] Resolvers for the admin provider settings
 - [x] Social login UI buttons
 - [x] Environment variable configuration template
 
@@ -364,35 +364,11 @@ CREATE TABLE oauth_providers (
 )
 ```
 
-## GraphQL API
+## API
 
-### Queries
-
-**Get OAuth providers linked to current user:**
-```graphql
-query MyOAuthProviders {
-  myOAuthProviders {
-    provider
-    providerId
-    email
-    name
-    avatar
-    createdAt
-  }
-}
-```
-
-### Mutations
-
-**Unlink OAuth provider:**
-```graphql
-mutation UnlinkOAuth($provider: String!) {
-  unlinkOAuthProvider(provider: $provider) {
-    success
-    message
-  }
-}
-```
+Sign-in is REST: the browser goes to `/auth/<provider>` and returns to the provider's callback URL. GraphQL has no
+sign-in or account-linking operations for OAuth; it has only the admin's provider settings
+(`oauthProviderConfigs`, `oauthProviderConfig`, `updateOAuthProviderConfig`, `deleteOAuthProviderConfig`).
 
 ## Additional Resources
 
