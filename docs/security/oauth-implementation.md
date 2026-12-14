@@ -71,7 +71,7 @@ GraphDone implements OAuth 2.0 authentication for seamless third-party login. Th
 **CRITICAL: LinkedIn OAuth 2.0 Deprecated in 2023**
 - ⚠️ **Old OAuth 2.0 endpoints disabled August 1, 2023**
 - ✅ **Must use OpenID Connect (OIDC)**
-- ⚠️ `passport-linkedin-oauth2` is DEPRECATED
+- ⚠️ `passport-linkedin-oauth2` is deprecated (removed from GraphDone, #269)
 - ✅ Use `passport-openidconnect` (currently implemented)
 
 **Latest Changes (2023-2024):**
@@ -84,10 +84,6 @@ GraphDone implements OAuth 2.0 authentication for seamless third-party login. Th
 - Package: `passport-openidconnect` v0.1.1
 - NPM: https://www.npmjs.com/package/passport-openidconnect
 - GitHub: https://github.com/jaredhanson/passport-openidconnect
-
-**⚠️ CLEANUP NEEDED:**
-- Remove `passport-linkedin-oauth2` from package.json (deprecated)
-- Remove `@types/passport-linkedin-oauth2` from package.json
 
 ---
 
@@ -280,17 +276,15 @@ LINKEDIN_CALLBACK_URL=https://localhost:4128/auth/linkedin/callback  # Should be
 | Date | Provider | Change | Action Required |
 |------|----------|--------|-----------------|
 | 2023-08-01 | LinkedIn | OAuth 2.0 → OIDC migration | ✅ Implemented `passport-openidconnect` |
-| TBD | LinkedIn | Remove deprecated package | ⚠️ Cleanup `passport-linkedin-oauth2` |
+| 2026-12 | LinkedIn | Removed deprecated package | ✅ `passport-linkedin-oauth2` and its types removed (#269) |
 
 ---
 
 ## Security Best Practices
 
 ### Token Storage
-- ✅ Tokens stored in SQLite (encrypted at rest recommended)
-- ⚠️ No token refresh mechanism
-- ⚠️ No token expiry handling
-- ⚠️ LinkedIn tokens not stored (bug)
+- ✅ Provider access tokens are used once, to read the profile, and are not stored (`packages/server/src/auth/oauth-account.ts` saves only the provider, subject, email and name)
+- No refresh or expiry handling is needed while GraphDone calls no provider API after sign-in
 
 ### HTTPS Requirements
 - ✅ Google: HTTPS callback URL
@@ -312,12 +306,12 @@ LINKEDIN_CALLBACK_URL=https://localhost:4128/auth/linkedin/callback  # Should be
 ## Known Issues & Technical Debt
 
 ### High Priority
-1. **LinkedIn token storage** - Tokens not saved (lines 69-70)
-2. **No token refresh** - Expired tokens not handled
-3. **Package cleanup** - Remove `passport-linkedin-oauth2`
+1. ~~LinkedIn token storage~~ - no provider tokens are stored, by design (see Token Storage)
+2. ~~No token refresh~~ - not needed while no provider API is called after sign-in
+3. ~~Package cleanup~~ - `passport-linkedin-oauth2` removed (#269)
 
 ### Medium Priority
-4. **No OAuth tests** - Zero test coverage
+4. ~~No OAuth tests~~ - server tests cover the provider flows with stubbed providers; see [the OAuth testing guide](oauth-testing-guide.md)
 5. **No error handling** - Failed OAuth attempts not logged
 6. **No rate limiting** - No protection against OAuth abuse
 
