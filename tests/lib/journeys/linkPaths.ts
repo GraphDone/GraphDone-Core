@@ -56,7 +56,7 @@ async function canvasPoint(page: Page, x: number, y: number, reaches: number[] =
         const distance = Math.hypot(px - x, py - y);
         if (distance < bestDistance && fits(px, py)) { best = { x: px, y: py }; bestDistance = distance; }
       }
-    return best ?? { x, y };
+    return best;
   }, { x, y, reaches });
 }
 
@@ -73,7 +73,11 @@ async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 
   let at: { x: number; y: number };
   let fingers: number[] = [];
   if (await isTouch(page)) {
-    const { x, y } = at = await canvasPoint(page, atX, atY, [PINCH_NEAR, PINCH_FAR]);
+    const point = await canvasPoint(page, atX, atY, [PINCH_NEAR, PINCH_FAR]);
+    // Pinching at the target instead would start a finger on the card, which
+    // drags it rather than zooming: say so rather than fail later as "no zoom".
+    if (!point) throw new Error(`no bare canvas for a pinch near ${Math.round(atX)},${Math.round(atY)} (lands on ${await landsOn(page, atX, atY)}; camera k=${before.k})`);
+    const { x, y } = at = point;
     fingers = [PINCH_NEAR, PINCH_FAR];
     const [from, to] = direction === 'in' ? [PINCH_NEAR, PINCH_FAR] : [PINCH_FAR, PINCH_NEAR];
     // Not touchContacts.ts's touchGesture: it turns touch emulation on in its own
@@ -95,7 +99,7 @@ async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 
       await cdp.detach().catch(() => {});
     }
   } else {
-    const { x, y } = at = await canvasPoint(page, atX, atY);
+    const { x, y } = at = (await canvasPoint(page, atX, atY)) ?? { x: atX, y: atY };
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, direction === 'in' ? -240 : 240);
   }
@@ -129,6 +133,12 @@ async function landsOn(page: Page, x: number, y: number) {
   return page.evaluate(({ x, y }) => {
     const hit = document.elementFromPoint(x, y);
     if (!hit) return 'nothing (off screen)';
+    // The whole graph sits inside [data-testid=workspace-content]: name what in
+    // the graph was hit first, or a card would read the same as bare canvas.
+    if (hit.closest('g.node')) return 'a card';
+    if (hit.closest('.edge-label-group')) return 'edge label';
+    const svg = document.querySelector('.graph-container > svg');
+    if (svg && svg.contains(hit)) return `bare canvas (${hit.tagName.toLowerCase()})`;
     const tagged = hit.closest('[data-testid]');
     if (tagged) return `[data-testid=${tagged.getAttribute('data-testid')}]`;
     const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
