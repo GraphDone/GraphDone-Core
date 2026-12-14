@@ -10,6 +10,8 @@
  */
 const PW = 'GraphDone-Core/dev-neo4j/chromium';
 const JOURNEY_REPEAT = Number(process.env.JOURNEY_REPEAT || 10);
+// The link paths that need a keyboard modifier (desktopOnly in tests/lib/journeys/linkPaths.ts).
+const LINK_KEYBOARD_ONLY = 'JOURNEY link (shift-click|alt-drag):';
 
 export const SEQUENCES = {
   // Blocking signal
@@ -91,6 +93,18 @@ export const SEQUENCES = {
     `--repeat-each=${JOURNEY_REPEAT}`, '--workers=4', '--retries=0',
     ...(process.env.JOURNEY_GREP ? [`--grep=${process.env.JOURNEY_GREP}`] : []),
   ], timeoutMs: Number(process.env.JOURNEY_TIMEOUT_MINUTES || JOURNEY_REPEAT * 6) * 60_000, blocking: false },
+  // CONNECT TWO ITEMS (#262): every way to connect two items, once each, on
+  // desktop, then on iPad and iPhone without the two keyboard gestures (Shift-click,
+  // Alt-drag), which touch devices do not have. Two sequences, because a blocking
+  // run allows no skips. The repeated measurement is the journeys sequence.
+  'link': { adapter: 'playwright', title: 'Connect two items — every path, desktop', args: [
+    'tests/e2e/journeys/link.spec.ts', '--project=journeys',
+    '--workers=2', '--retries=0', '--trace=retain-on-failure',
+  ], blocking: true },
+  'link-touch': { adapter: 'playwright', title: 'Connect two items — every touch path, iPad and iPhone', args: [
+    'tests/e2e/journeys/link.spec.ts', '--project=journeys-ipad', '--project=journeys-iphone',
+    `--grep-invert=${LINK_KEYBOARD_ONLY}`, '--workers=2', '--retries=0', '--trace=retain-on-failure',
+  ], blocking: true },
   // ORGANIZE LABELS: after "Organize around connections" every relationship
   // label is readable (not under a card or another label, inside its edge's
   // gap) and no card title splits a word, on desktop and iPhone, for Welcome
@@ -132,8 +146,8 @@ export const SEQUENCES = {
 
 export const PROFILES = {
   smoke: ['unit-web', 'smoke', 'e2e-auth'],
-  pr: ['unit-web', 'smoke', 'e2e-auth', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'relationship-edit', 'zoom-out'],
-  full: ['unit-web', 'smoke', 'e2e-auth', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'relationship-edit', 'zoom-out', 'diagnostics', 'showcase', 'matrix', 'vlm', 'perf-scale', 'cloud-audit'],
+  pr: ['unit-web', 'smoke', 'e2e-auth', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'link', 'link-touch', 'relationship-edit', 'zoom-out'],
+  full: ['unit-web', 'smoke', 'e2e-auth', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'link', 'link-touch', 'relationship-edit', 'zoom-out', 'diagnostics', 'showcase', 'matrix', 'vlm', 'perf-scale', 'cloud-audit'],
   report: ['diagnostics', 'showcase', 'matrix', 'vlm', 'perf-scale', 'cloud-audit'],
   live: ['live-journey'],
   journeys: ['journeys'],
