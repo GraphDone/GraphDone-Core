@@ -354,9 +354,9 @@ CREATE TABLE oauth_providers (
   email TEXT,
   name TEXT,
   avatar TEXT,
-  accessToken TEXT,                -- Encrypted OAuth access token
-  refreshToken TEXT,               -- Encrypted OAuth refresh token
-  profile TEXT,                    -- JSON stringified profile data
+  accessToken TEXT,                -- unused: sign-in stores no provider token
+  refreshToken TEXT,               -- unused: sign-in stores no provider token
+  profile TEXT,                    -- unused: sign-in stores no profile
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   UNIQUE (provider, providerId),

@@ -71,7 +71,7 @@ GraphDone implements OAuth 2.0 authentication for seamless third-party login. Th
 **CRITICAL: LinkedIn OAuth 2.0 Deprecated in 2023**
 - ⚠️ **Old OAuth 2.0 endpoints disabled August 1, 2023**
 - ✅ **Must use OpenID Connect (OIDC)**
-- ⚠️ `passport-linkedin-oauth2` is DEPRECATED
+- ⚠️ `passport-linkedin-oauth2` is deprecated (removed from GraphDone, #269)
 - ✅ Use `passport-openidconnect` (currently implemented)
 
 **Latest Changes (2023-2024):**
@@ -85,17 +85,13 @@ GraphDone implements OAuth 2.0 authentication for seamless third-party login. Th
 - NPM: https://www.npmjs.com/package/passport-openidconnect
 - GitHub: https://github.com/jaredhanson/passport-openidconnect
 
-**⚠️ CLEANUP NEEDED:**
-- Remove `passport-linkedin-oauth2` from package.json (deprecated)
-- Remove `@types/passport-linkedin-oauth2` from package.json
-
 ---
 
 ## GraphDone Implementation Status
 
 ### ✅ Google OAuth 2.0 - COMPLIANT
 
-**File:** `packages/server/src/auth/oauth-strategies.ts:8-39`
+**File:** `packages/server/src/auth/oauth-strategies.ts:22-30`
 
 **Configuration:**
 ```typescript
@@ -110,15 +106,15 @@ scope: ['profile', 'email']
 - ✅ Correct scopes
 - ✅ HTTPS callback URL
 - ✅ Profile data extraction matches spec
-- ⚠️ No token refresh handling
+- ✅ Provider token used only during sign-in, not stored
 
-**Test Coverage:** ❌ None
+**Test Coverage:** `packages/server/tests/oauth-strategies.test.ts` and `oauth-identity.test.ts`, with a stubbed provider; see [the OAuth testing guide](oauth-testing-guide.md)
 
 ---
 
 ### ✅ GitHub OAuth - COMPLIANT
 
-**File:** `packages/server/src/auth/oauth-strategies.ts:83-115`
+**File:** `packages/server/src/auth/oauth-strategies.ts:52-62`
 
 **Configuration:**
 ```typescript
@@ -133,19 +129,19 @@ scope: ['user:email']
 - ✅ Minimal scope (user:email)
 - ✅ HTTPS callback URL
 - ✅ Profile data extraction matches spec
-- ⚠️ No token refresh handling
+- ✅ Provider token used only during sign-in, not stored
 
-**Test Coverage:** ❌ None
+**Test Coverage:** `packages/server/tests/oauth-strategies.test.ts` and `oauth-identity.test.ts`, with a stubbed provider; see [the OAuth testing guide](oauth-testing-guide.md)
 
 ---
 
 ### ⚠️ LinkedIn OpenID Connect - PARTIALLY COMPLIANT
 
-**File:** `packages/server/src/auth/oauth-strategies.ts:41-81`
+**File:** `packages/server/src/auth/oauth-strategies.ts:34-48`
 
 **Configuration:**
 ```typescript
-issuer: https://www.linkedin.com/oauth
+issuer: https://www.linkedin.com
 authorizationURL: https://www.linkedin.com/oauth/v2/authorization
 tokenURL: https://www.linkedin.com/oauth/v2/accessToken
 userInfoURL: https://api.linkedin.com/v2/userinfo
@@ -156,18 +152,10 @@ scope: ['openid', 'profile', 'email']
 - ✅ Using OpenID Connect (OIDC)
 - ✅ Correct scopes
 - ✅ Correct userinfo endpoint
-- ⚠️ No token storage (accessToken, refreshToken empty)
-- ⚠️ Package cleanup needed in package.json
+- ✅ Provider token used only during sign-in, not stored
 - ⚠️ HTTP callback URL in dev (should be HTTPS)
 
-**Issues:**
-```typescript
-// Line 69-70: Tokens not saved!
-accessToken: '',
-refreshToken: '',
-```
-
-**Test Coverage:** ❌ None
+**Test Coverage:** `packages/server/tests/oauth-strategies.test.ts` and `oauth-identity.test.ts`, with a stubbed provider; see [the OAuth testing guide](oauth-testing-guide.md)
 
 ---
 
@@ -280,17 +268,15 @@ LINKEDIN_CALLBACK_URL=https://localhost:4128/auth/linkedin/callback  # Should be
 | Date | Provider | Change | Action Required |
 |------|----------|--------|-----------------|
 | 2023-08-01 | LinkedIn | OAuth 2.0 → OIDC migration | ✅ Implemented `passport-openidconnect` |
-| TBD | LinkedIn | Remove deprecated package | ⚠️ Cleanup `passport-linkedin-oauth2` |
+| 2026-12 | LinkedIn | Removed deprecated package | ✅ `passport-linkedin-oauth2` and its types removed (#269) |
 
 ---
 
 ## Security Best Practices
 
 ### Token Storage
-- ✅ Tokens stored in SQLite (encrypted at rest recommended)
-- ⚠️ No token refresh mechanism
-- ⚠️ No token expiry handling
-- ⚠️ LinkedIn tokens not stored (bug)
+- ✅ Provider access tokens are used only during sign-in, to read the profile, and are not stored (`packages/server/src/auth/oauth-account.ts` saves only the provider, subject, email and name)
+- No refresh or expiry handling is needed while GraphDone calls no provider API after sign-in
 
 ### HTTPS Requirements
 - ✅ Google: HTTPS callback URL
@@ -312,40 +298,24 @@ LINKEDIN_CALLBACK_URL=https://localhost:4128/auth/linkedin/callback  # Should be
 ## Known Issues & Technical Debt
 
 ### High Priority
-1. **LinkedIn token storage** - Tokens not saved (lines 69-70)
-2. **No token refresh** - Expired tokens not handled
-3. **Package cleanup** - Remove `passport-linkedin-oauth2`
+1. ~~LinkedIn token storage~~ - no provider tokens are stored, by design (see Token Storage)
+2. ~~No token refresh~~ - not needed while no provider API is called after sign-in
+3. ~~Package cleanup~~ - `passport-linkedin-oauth2` removed (#269)
 
 ### Medium Priority
-4. **No OAuth tests** - Zero test coverage
+4. ~~No OAuth tests~~ - server tests cover the provider flows with stubbed providers; see [the OAuth testing guide](oauth-testing-guide.md)
 5. **No error handling** - Failed OAuth attempts not logged
 6. **No rate limiting** - No protection against OAuth abuse
 
 ### Low Priority
 7. **No user profile sync** - Profile changes not detected
-8. **No account linking** - Can't link multiple OAuth providers to one account
+8. ~~No account linking~~ - a provider identity links to the existing account with the same verified email (`packages/server/src/auth/oauth-account.ts`)
 
 ---
 
-## Testing Strategy (TO BE IMPLEMENTED)
+## Testing
 
-### Mock OAuth Server
-- Simulate Google OAuth responses
-- Simulate GitHub OAuth responses
-- Simulate LinkedIn OIDC responses
-- Test success and error scenarios
-
-### E2E Tests
-- Full OAuth flow per provider
-- Token exchange validation
-- Profile data extraction
-- Error handling
-
-### Compliance Tests
-- Scope validation
-- Redirect URI validation
-- Token format validation
-- Profile schema validation
+What is tested, what is not, and how to check a provider by hand: [the OAuth testing guide](oauth-testing-guide.md).
 
 ---
 
@@ -366,6 +336,6 @@ LINKEDIN_CALLBACK_URL=https://localhost:4128/auth/linkedin/callback  # Should be
 ---
 
 **Document Version:** 1.0.0
-**Last Updated:** 2025-11-12
+**Last Updated:** 2026-12-14
 **Maintained By:** GraphDone Team
 **Review Frequency:** Monthly
