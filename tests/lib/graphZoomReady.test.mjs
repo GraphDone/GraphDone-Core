@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RUNNER_REFERENCE_MS,
+  describeMainThread,
   summarizeMainThread,
   ZOOM_BUDGET_MS,
   zoomBudget,
@@ -113,4 +114,25 @@ test('the longest frames are written rounded to a tenth of a millisecond', () =>
   });
   assert.equal(summary.longestFrames[0].durationMs, 210.2);
   assert.equal(summary.longestFrames[0].scripts[0].durationMs, 150);
+});
+
+test('a failure message names the stall and its scripts without the page origin', () => {
+  const summary = summarizeMainThread({
+    supported: { longAnimationFrame: true, longTask: true },
+    frames: [frame(200, 9500, [script('repairOverlaps', 9000, 42), script('layoutLabels', 300)])],
+    tasks: [{ startMs: 200, durationMs: 9400 }],
+    dropped: 0,
+  });
+  assert.equal(describeMainThread(summary),
+    'main thread: 1 long frames 9500 ms (longest 9500 ms, blocking 9450 ms); 1 long tasks 9400 ms (longest 9400 ms); ' +
+    'top scripts: repairOverlaps FrameRequestCallback /assets/index.js:42 x1 9000 ms (layout 4500 ms); ' +
+    'layoutLabels FrameRequestCallback /assets/index.js:10 x1 300 ms (layout 150 ms)');
+});
+
+test('a failure message says when nothing was recorded or a browser cannot record', () => {
+  assert.equal(describeMainThread(summarizeMainThread(null)), 'main thread: not recorded');
+  const quiet = describeMainThread(summarizeMainThread({
+    supported: { longAnimationFrame: false, longTask: true }, frames: [], tasks: [], dropped: 2,
+  }));
+  assert.match(quiet, /2 entries dropped; unsupported: longAnimationFrame; no script over the threshold$/);
 });
