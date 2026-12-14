@@ -41,9 +41,26 @@ test.describe('captcha layout diagnostic @geometry', () => {
   test('refresh button vertical centering (math vs speaker state)', async ({ page }) => {
     fs.mkdirSync(OUT, { recursive: true });
     await page.setViewportSize({ width: 1280, height: 900 });
+    // The sign-in page reads the guest dialog's Turnstile key from the API's /config.
+    const configResponse = page.waitForResponse((r) => new URL(r.url()).pathname === '/config', { timeout: 15000 }).catch(() => null);
     await page.goto('/login');
-    await page.getByRole('button', { name: 'Continue as Guest', exact: true }).click({ timeout: 15000 });
-    await page.locator('button[title="Try different style"]').first().waitFor({ timeout: 15000 });
+    const guest = page.getByRole('button', { name: 'Continue as Guest', exact: true });
+    await guest.waitFor({ timeout: 15000 });
+    // The button is enabled until the server's settings arrive, so let them load
+    // before asking whether an administrator turned guests off.
+    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    test.skip(!(await guest.isEnabled()), `guest access is off here (${await guest.getAttribute('title') ?? 'button disabled'}), and the guest dialog is the one place the app shows CodeCaptcha`);
+    await guest.click({ timeout: 15000 });
+    const dialog = page.getByTestId('guest-dialog-content');
+    await dialog.waitFor({ timeout: 15000 });
+    // Offline mode shows no challenge, and a Turnstile site key shows Turnstile
+    // instead (GuestModeDialog.tsx). Skip only for those, so that CodeCaptcha
+    // missing on any other stack still fails.
+    const config = await (await configResponse)?.json().catch(() => null);
+    const turnstile = typeof config?.guest?.turnstileSiteKey === 'string';
+    const offline = await dialog.getByText('without an account or an internet connection').isVisible();
+    test.skip(turnstile || offline, `the guest dialog shows ${turnstile ? 'Turnstile' : 'no challenge (offline mode)'} here, not CodeCaptcha`);
+    await dialog.locator('button[title="Try different style"]').waitFor({ timeout: 15000 });
 
     const results: any[] = [];
     // State 1: as first shown (math, no speaker)
