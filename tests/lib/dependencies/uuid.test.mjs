@@ -6,7 +6,7 @@ import test from 'node:test';
 
 const root = new URL('../../../', import.meta.url);
 const require = createRequire(new URL('package.json', root));
-const coreRequire = createRequire(new URL('packages/core/package.json', root));
+const serverRequire = createRequire(new URL('packages/server/package.json', root));
 const federationRequire = createRequire(require.resolve('@apollo/federation-internals'));
 const semver = require('semver');
 const affectedRange = '<11.1.1 || >=12.0.0 <12.0.1 || >=13.0.0 <13.0.1';
@@ -31,8 +31,8 @@ test('every locked UUID path has the buffered-output fix', async () => {
   }
 });
 
-test('Core CommonJS and ESM consumers generate valid unbuffered UUIDs', () => {
-  const cjs = coreRequire('uuid');
+test('Server CommonJS and ESM consumers generate valid unbuffered UUIDs', () => {
+  const cjs = serverRequire('uuid');
   const ids = Array.from({ length: 100 }, () => cjs.v4());
   assert.equal(new Set(ids).size, ids.length);
   for (const id of ids) {
@@ -45,15 +45,15 @@ test('Core CommonJS and ESM consumers generate valid unbuffered UUIDs', () => {
     const id = v4();
     assert.ok(validate(id));
     assert.equal(version(id), 4);
-  `], { cwd: new URL('packages/core/', root), encoding: 'utf8', timeout: 5000 });
+  `], { cwd: new URL('packages/server/', root), encoding: 'utf8', timeout: 5000 });
   assert.equal(esm.error, undefined);
   assert.equal(esm.status, 0, esm.stderr);
   const federation = federationRequire('uuid');
   assert.equal(federation.version(federation.v1()), 1);
 });
 
-test('Core and federation UUID reject invalid buffers without partially writing', () => {
-  for (const consumer of [coreRequire, federationRequire]) {
+test('Server and federation UUID reject invalid buffers without partially writing', () => {
+  for (const consumer of [serverRequire, federationRequire]) {
     const uuid = consumer('uuid');
     for (const name of ['v3', 'v5', 'v6']) {
       for (const [length, offset] of [[1, 0], [16, 1], [16, -1]]) {
