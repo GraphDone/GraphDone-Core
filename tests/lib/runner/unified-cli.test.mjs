@@ -88,7 +88,7 @@ test('disposable Git fixture commits do not spawn background maintenance', t => 
   assert.deepEqual(events.filter(event => event.event === 'child_start' && event.argv?.includes('maintenance')), []);
 });
 
-for (const sequence of ['new-user', 'example-resume', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'relationship-edit', 'zoom-out', 'zoom-out-guest-phone', 'organize-labels']) {
+for (const sequence of ['new-user', 'example-resume', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'relationship-edit', 'zoom-out', 'zoom-out-guest-phone', 'organize-labels', 'link', 'link-touch']) {
   test(`CLI forwards failure-only tracing without retries for ${sequence}`, t => {
     const { dir, run } = fixture(t);
     const report = { suites: [{ specs: [{ title: 'fixture', ok: true,
@@ -148,6 +148,26 @@ for (const sequence of ['new-user', 'example-resume', 'agent-connection', 'inspe
       assert.match(guest[0].run, /\nnode tests\/run-unified\.mjs --sequence zoom-out-guest-phone --out test-artifacts\/ci-zoom-out-guest-phone\n/);
       assert.equal(ci.jobs['smoke-gate-shard'].strategy.matrix.include.filter(shard => shard.guest).length, 1);
     }
+    if (sequence === 'link' || sequence === 'link-touch') {
+      // Every way to connect two items (#262): all paths on desktop; on touch
+      // devices the keyboard-gesture paths are left out, not skipped.
+      assert.deepEqual(args.filter(arg => arg.endsWith('.spec.ts')), ['tests/e2e/journeys/link.spec.ts']);
+      assert.deepEqual(args.filter(arg => arg.startsWith('--project=')),
+        sequence === 'link' ? ['--project=journeys'] : ['--project=journeys-ipad', '--project=journeys-iphone']);
+      assert.deepEqual(args.filter(arg => arg.startsWith('--grep-invert=')),
+        sequence === 'link' ? [] : ['--grep-invert=JOURNEY link (shift-click|alt-drag):']);
+      // The left-out paths are exactly the desktopOnly ones in linkPaths.ts.
+      const paths = readFileSync(join(root, 'tests/lib/journeys/linkPaths.ts'), 'utf8');
+      const desktopOnly = [...paths.matchAll(/id: '([^']+)',\s*desktopOnly: true/g)].map(m => m[1]).sort();
+      assert.deepEqual(desktopOnly, ['alt-drag', 'shift-click']);
+      assert.ok(!args.some(arg => arg.startsWith('--repeat-each')));
+      assert.equal(SEQUENCES[sequence].blocking, true);
+      for (const profile of ['pr', 'full']) assert.ok(PROFILES[profile].includes(sequence));
+      assertSmokeGateRuns(sequence, { out: `ci-${sequence}`, xvfb: false });
+      const { ci } = smokeGateRuns();
+      const guest = ci.jobs['smoke-gate-shard'].steps.find(step => step.env?.JOURNEY_BACKEND === 'hosted-guest');
+      assert.match(guest.run, new RegExp(`\\nnode tests/run-unified\\.mjs --sequence ${sequence} --out test-artifacts/ci-${sequence}-guest\\n`));
+    }
     if (sequence === 'zoom-out') {
       assert.deepEqual(args.filter(arg => arg.endsWith('.spec.ts')), ['tests/e2e/journeys/zoom-out.spec.ts']);
       assert.deepEqual(args.filter(arg => arg.startsWith('--project=')), ['--project=journeys', '--project=journeys-ipad', '--project=journeys-iphone']);
@@ -191,7 +211,7 @@ for (const sequence of ['new-user', 'example-resume', 'agent-connection', 'inspe
     // The device matrix only reads (it opens screens and dialogs, never saves),
     // so its 120+ independent cases may share the stack four at a time. Each
     // relationship-edit trial works in its own new graph, two at a time.
-    const workers = { devices: '--workers=4', 'relationship-edit': '--workers=2' }[sequence] ?? '--workers=1';
+    const workers = { devices: '--workers=4', 'relationship-edit': '--workers=2', link: '--workers=2', 'link-touch': '--workers=2' }[sequence] ?? '--workers=1';
     assert.deepEqual(args.filter(arg => arg.startsWith('--workers=')), [workers]);
   });
 }
@@ -391,11 +411,11 @@ test('every Smoke Gate shard warms up with THE GATE, and the summary job keeps t
   assert.equal(runs.smoke.length, shards.length);
   // Every sequence the single Smoke Gate job ran before #274 (its schematic-visual
   // and toolchain steps are checked above), plus organize-labels, relationship-edit
-  // (#262) and zoom-out (#277), so a sequence dropped from every shard fails here.
+  // and link (#262) and zoom-out (#277), so a sequence dropped from every shard fails here.
   // Change this list on purpose only.
   assert.deepEqual(Object.keys(runs).sort(), [
     'agent-connection', 'example-resume', 'inspector-readability', 'item-wires', 'large-symbols', 'layout-recovery',
-    'living-graph-effects', 'mobile', 'nested-lod', 'new-user', 'organize-labels', 'perf-budgets', 'relationship-edit',
+    'link', 'link-touch', 'living-graph-effects', 'mobile', 'nested-lod', 'new-user', 'organize-labels', 'perf-budgets', 'relationship-edit',
     'router-navigation', 'semantic-lod', 'smoke', 'zoom-out',
   ]);
   for (const [sequence, entries] of Object.entries(runs)) {
