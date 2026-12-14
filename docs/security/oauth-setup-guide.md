@@ -364,35 +364,11 @@ CREATE TABLE oauth_providers (
 )
 ```
 
-## GraphQL API
+## API
 
-### Queries
-
-**Get OAuth providers linked to current user:**
-```graphql
-query MyOAuthProviders {
-  myOAuthProviders {
-    provider
-    providerId
-    email
-    name
-    avatar
-    createdAt
-  }
-}
-```
-
-### Mutations
-
-**Unlink OAuth provider:**
-```graphql
-mutation UnlinkOAuth($provider: String!) {
-  unlinkOAuthProvider(provider: $provider) {
-    success
-    message
-  }
-}
-```
+Sign-in is REST: the browser goes to `/auth/<provider>` and returns to the provider's callback URL. GraphQL has no
+sign-in or account-linking operations for OAuth; it has only the admin's provider settings
+(`oauthProviderConfigs`, `oauthProviderConfig`, `updateOAuthProviderConfig`, `deleteOAuthProviderConfig`).
 
 ## Additional Resources
 
