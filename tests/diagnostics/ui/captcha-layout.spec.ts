@@ -41,6 +41,8 @@ test.describe('captcha layout diagnostic @geometry', () => {
   test('refresh button vertical centering (math vs speaker state)', async ({ page }) => {
     fs.mkdirSync(OUT, { recursive: true });
     await page.setViewportSize({ width: 1280, height: 900 });
+    // The sign-in page reads the guest dialog's Turnstile key from the API's /config.
+    const configResponse = page.waitForResponse((r) => new URL(r.url()).pathname === '/config', { timeout: 15000 }).catch(() => null);
     await page.goto('/login');
     const guest = page.getByRole('button', { name: 'Continue as Guest', exact: true });
     await guest.waitFor({ timeout: 15000 });
@@ -51,10 +53,14 @@ test.describe('captcha layout diagnostic @geometry', () => {
     await guest.click({ timeout: 15000 });
     const dialog = page.getByTestId('guest-dialog-content');
     await dialog.waitFor({ timeout: 15000 });
-    // CodeCaptcha renders with the dialog. Offline mode shows no challenge, and a
-    // Turnstile site key shows Turnstile instead (GuestModeDialog.tsx).
-    const shown = await dialog.locator('button[title="Try different style"]').waitFor({ timeout: 5000 }).then(() => true, () => false);
-    test.skip(!shown, 'the guest dialog shows no CodeCaptcha here: offline mode, or a Turnstile site key');
+    // Offline mode shows no challenge, and a Turnstile site key shows Turnstile
+    // instead (GuestModeDialog.tsx). Skip only for those, so that CodeCaptcha
+    // missing on any other stack still fails.
+    const config = await (await configResponse)?.json().catch(() => null);
+    const turnstile = typeof config?.guest?.turnstileSiteKey === 'string';
+    const offline = await dialog.getByText('without an account or an internet connection').isVisible();
+    test.skip(turnstile || offline, `the guest dialog shows ${turnstile ? 'Turnstile' : 'no challenge (offline mode)'} here, not CodeCaptcha`);
+    await dialog.locator('button[title="Try different style"]').waitFor({ timeout: 15000 });
 
     const results: any[] = [];
     // State 1: as first shown (math, no speaker)
