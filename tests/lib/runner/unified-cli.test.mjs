@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { prepareOutput } from './unified-options.mjs';
-import { SEQUENCES, PROFILES } from '../../sequences/unified.config.mjs';
+import { SEQUENCES, PROFILES, BY_NAME_ONLY } from '../../sequences/unified.config.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const { load } = createRequire(import.meta.url)('js-yaml');
@@ -57,6 +57,25 @@ test('required performance and mobile gates select their bounded suites without 
   assert.deepEqual(SEQUENCES.devices.args, ['--project=ui-fit:*', '--workers=4', '--retries=0', '--trace=retain-on-failure']);
   assert.equal(SEQUENCES.devices.blocking, true);
   assert.ok(PROFILES.pr.includes('devices') && PROFILES.full.includes('devices'));
+});
+test('every sequence is in a profile, or listed by name only with a reason (#269)', () => {
+  const inProfile = new Set(Object.values(PROFILES).flat());
+  for (const id of Object.keys(SEQUENCES)) {
+    assert.ok(inProfile.has(id) || BY_NAME_ONLY[id], `${id} is in no profile: add it to one, or to BY_NAME_ONLY with the reason`);
+  }
+  for (const [id, why] of Object.entries(BY_NAME_ONLY)) {
+    assert.ok(SEQUENCES[id], `BY_NAME_ONLY names ${id}, which is not a sequence`);
+    assert.ok(!inProfile.has(id), `${id} is in BY_NAME_ONLY and also in a profile`);
+    assert.ok(why.trim().length > 0, `${id} needs a reason`);
+  }
+});
+test('the pr and full profiles run every sequence CI\'s Smoke Gate runs (#269)', () => {
+  // living-graph-effects is a Smoke Gate entry that ci.yml runs with playwright directly, not a sequence.
+  const gate = Object.keys(smokeGateRuns().runs).filter(id => SEQUENCES[id]);
+  assert.ok(gate.length > 0);
+  for (const id of gate) {
+    for (const profile of ['pr', 'full']) assert.ok(PROFILES[profile].includes(id), `CI's Smoke Gate runs ${id}, but the ${profile} profile does not`);
+  }
 });
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'graphdone-unified-cli-'));
