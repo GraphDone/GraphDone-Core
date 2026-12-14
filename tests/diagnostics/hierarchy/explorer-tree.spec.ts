@@ -18,8 +18,10 @@ test.describe('explorer tree diagnostic @geometry', () => {
     await page.locator('[data-testid="graph-selector"]').click();
     await page.waitForTimeout(500);
 
-    // Expand the "System Overview" parent (its chevron has a "sub-graphs" title).
-    const expander = page.locator('button[title$="sub-graphs"]').first();
+    // Expand the "System Overview" parent by its own chevron. Other parents (the
+    // "Getting started" folder of a new workspace) have sub-graphs too, so the
+    // first "sub-graphs" chevron is not necessarily this one.
+    const expander = page.getByRole('button', { name: 'Expand System Overview', exact: true });
     await expander.waitFor({ timeout: 10000 });
     await expander.click();
     await page.waitForTimeout(500);

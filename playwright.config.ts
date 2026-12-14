@@ -165,8 +165,14 @@ export default defineConfig({
      * rendered DOM (edge attachment, label fit, overlaps) to SEE layout issues
      * before/after a fix. Report-only. Run via `npm run test:geometry`. */
     {
+      name: 'geometry-setup',
+      testDir: './tests/diagnostics',
+      testMatch: /hierarchy-demo\.setup\.ts/,
+    },
+    {
       name: 'geometry',
       testDir: './tests/diagnostics',
+      dependencies: ['geometry-setup'],
       use: { ...devices['Desktop Chrome'], screenshot: 'on' },
     },
 
