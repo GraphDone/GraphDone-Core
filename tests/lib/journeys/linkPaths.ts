@@ -29,11 +29,13 @@ async function longPress(page: Page, x: number, y: number) {
 
 /** The point nearest (x, y) where a gesture lands on the bare canvas, not on a
  * card, a floating control or an overlay: a person pinches or scrolls where the
- * graph is exposed. A pinch over the zoom buttons zooms nothing (#349). With a
- * reach, the points `reach` px left and right of it must land in the graph too,
- * so neither finger of a pinch starts on a control or off the screen. */
-async function canvasPoint(page: Page, x: number, y: number, reach = 0) {
-  return page.evaluate(({ x, y, reach }) => {
+ * graph is exposed. A pinch over the zoom buttons zooms nothing (#349), and a
+ * finger that starts on a card drags the card instead of zooming (reproduced:
+ * k unchanged, card moved ~60-80 px a step). With reaches, the points that far
+ * left and right of it must be bare canvas too, so neither finger of a pinch
+ * starts or ends on a card, a control or off the screen. */
+async function canvasPoint(page: Page, x: number, y: number, reaches: number[] = []) {
+  return page.evaluate(({ x, y, reaches }) => {
     const host = document.querySelector('.graph-container')!;
     const svg = host.querySelector(':scope > svg');
     const view = visualViewport;
@@ -45,7 +47,7 @@ async function canvasPoint(page: Page, x: number, y: number, reach = 0) {
       return !!hit && !!svg && svg.contains(hit);
     };
     const bare = (px: number, py: number) => inGraph(px, py) && !document.elementFromPoint(px, py)!.closest('g.node, .edge-label-group');
-    const fits = (px: number, py: number) => bare(px, py) && (!reach || (inGraph(px - reach, py) && inGraph(px + reach, py)));
+    const fits = (px: number, py: number) => bare(px, py) && reaches.every(r => bare(px - r, py) && bare(px + r, py));
     if (fits(x, y)) return { x, y };
     const f = host.getBoundingClientRect();
     let best: { x: number; y: number } | null = null, bestDistance = Infinity;
@@ -55,7 +57,7 @@ async function canvasPoint(page: Page, x: number, y: number, reach = 0) {
         if (distance < bestDistance && fits(px, py)) { best = { x: px, y: py }; bestDistance = distance; }
       }
     return best ?? { x, y };
-  }, { x, y, reach });
+  }, { x, y, reaches });
 }
 
 /** Finger distance from the pinch's centre at its start and end: each step zooms 1.6x. */
@@ -64,13 +66,15 @@ const PINCH_NEAR = 40, PINCH_FAR = 64;
 /** One zoom step at (x, y): a mouse-wheel notch on desktop, a two-finger pinch on
  * touch. The pinch's contacts are placed explicitly:
  * Chromium's synthesized pinch puts its fingers 70-300 px above and below the
- * centre, depending on the device, where they can land on a control or off the
- * screen while the centre is on bare canvas, and then nothing zooms. */
+ * centre, depending on the device, where they can start on a card, a control or
+ * off the screen while the centre is on bare canvas, and then nothing zooms. */
 async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 'out') {
   const before = await camera(page);
   let at: { x: number; y: number };
+  let fingers: number[] = [];
   if (await isTouch(page)) {
-    const { x, y } = at = await canvasPoint(page, atX, atY, PINCH_FAR);
+    const { x, y } = at = await canvasPoint(page, atX, atY, [PINCH_NEAR, PINCH_FAR]);
+    fingers = [PINCH_NEAR, PINCH_FAR];
     const [from, to] = direction === 'in' ? [PINCH_NEAR, PINCH_FAR] : [PINCH_FAR, PINCH_NEAR];
     // Not touchContacts.ts's touchGesture: it turns touch emulation on in its own
     // CDP session, and detaching that session turns the page's pointer back to
@@ -97,7 +101,10 @@ async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 
   }
   await page.waitForTimeout(450);
   const after = await camera(page);
-  return `k ${before.k}->${after.k} page scale ${after.page} at ${Math.round(at.x)},${Math.round(at.y)} (${await landsOn(page, at.x, at.y)})`;
+  const lands = async (dx: number) => `${dx > 0 ? '+' : ''}${dx}: ${await landsOn(page, at.x + dx, at.y)}`;
+  const contacts = [];
+  for (const r of fingers) contacts.push(await lands(-r), await lands(r));
+  return `k ${before.k}->${after.k} page scale ${after.page} at ${Math.round(at.x)},${Math.round(at.y)} (${await landsOn(page, at.x, at.y)}${contacts.length ? '; fingers ' + contacts.join(', ') : ''})`;
 }
 
 /** The graph camera's zoom and the browser's own page zoom, for failure messages. */
