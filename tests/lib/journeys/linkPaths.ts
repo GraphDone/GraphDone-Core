@@ -127,6 +127,19 @@ async function describeControl(page: Page, item: Item, control: string) {
   }, { id: item.id, control });
 }
 
+/** Where keyboard focus is, and what became of the item's card and its quick-edit
+ * control, for failure messages (CI keeps no traces we can read). */
+async function describeFocus(page: Page, item: Item) {
+  return page.evaluate(id => {
+    const describe = (e: Element | null) => !e ? 'nothing' : e === document.body ? 'body'
+      : `${e.tagName.toLowerCase()}${e.getAttribute('class') ? '.' + e.getAttribute('class')!.split(' ').join('.') : ''}${e.getAttribute('aria-label') ? ` "${e.getAttribute('aria-label')}"` : ''}`;
+    const card = Array.from(document.querySelectorAll('.graph-container g.node')).find((e: any) => e.__data__?.id === id);
+    const icon = document.querySelector(`.node-edit-icon[data-node-id="${id}"]`);
+    const open = document.querySelectorAll('[role="dialog"]').length;
+    return `focused ${describe(document.activeElement)}; card ${card ? card.getAttribute('data-detail') ?? 'no detail' : 'missing'}${card && (card as SVGElement).style.display === 'none' ? ' (hidden)' : ''}; quick-edit control ${icon ? (icon.isConnected ? 'present' : 'detached') : 'missing'}${icon && (icon as SVGElement).style.display === 'none' ? ' (hidden)' : ''}; ${open} dialog(s) open`;
+  }, item.id);
+}
+
 async function revealControl(page: Page, item: Item, control: string) {
   const touch = await isTouch(page);
   let pans = 0;
@@ -266,8 +279,13 @@ export const LINK_PATHS: (LinkPath & { desktopOnly?: boolean })[] = [
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
         const sourceControl = page.getByRole('button', { name: `Quick edit ${a.title}`, exact: true })
-          .or(page.getByRole('button', { name: `${a.title}, Task`, exact: true }));
-        await expect(sourceControl.and(page.locator(':focus'))).toHaveCount(1);
+          // A compact card is the control itself, named "<title>, <type>"; the type
+          // depends on how the item was made (Default from the inline name field).
+          .or(page.getByRole('button', { name: new RegExp(`^${a.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\S`) }));
+        await expect(sourceControl.and(page.locator(':focus'))).toHaveCount(1).catch(async error => {
+          error.message += `\nFocus after Escape: ${await describeFocus(page, a)}`;
+          throw error;
+        });
         await openDialog();
       }
       const search = dialog.getByPlaceholder('Search work items by title or type');
