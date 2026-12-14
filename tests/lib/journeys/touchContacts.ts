@@ -5,9 +5,14 @@ export type TouchPoint = { x: number; y: number };
 type SendContacts = (type: 'touchStart' | 'touchMove', points: TouchPoint[]) => Promise<void>;
 
 async function withTouchContacts(page: Page, start: TouchPoint[], move: (send: SendContacts) => Promise<void>) {
+  // Touch comes from the project (a device preset with hasTouch). Do not turn
+  // touch emulation on here: this CDP session is detached after the gesture,
+  // and detaching a session that set it turns the page back to a mouse
+  // (pointer: fine, maxTouchPoints 0) for the rest of the test (#350).
+  const coarse = () => page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const coarseBefore = await coarse();
   const cdp = await page.context().newCDPSession(page);
   try {
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const origin = await page.evaluate(() => ({ x: visualViewport?.offsetLeft ?? 0, y: visualViewport?.offsetTop ?? 0 }));
     const send: SendContacts = async (type, points) => {
       const touchPoints = points.map(({ x, y }, index) => ({
@@ -28,6 +33,8 @@ async function withTouchContacts(page: Page, start: TouchPoint[], move: (send: S
   }
   await cdp.detach();
   await page.waitForTimeout(400);
+  if ((await coarse()) !== coarseBefore)
+    throw new Error(`a touch gesture changed the page's pointer from ${coarseBefore ? 'coarse' : 'fine'}: later steps would not run as this device's person`);
 }
 
 export async function touchGesture(page: Page, frames: TouchPoint[][], afterFirstMove?: () => Promise<void>) {
