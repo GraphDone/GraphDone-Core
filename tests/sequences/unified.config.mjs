@@ -7,6 +7,9 @@
  *   pr     — broader blocking set for PRs (adds graph, mobile, perf budgets)
  *   full   — everything incl. the capture-heavy, report-only sequences
  *   report — only the capture-heavy report sequences (video / galleries / metrics)
+ *
+ * A sequence that is in no profile must be listed in BY_NAME_ONLY with the reason
+ * (unified-cli.test.mjs checks it), so leaving one out is always on purpose (#269).
  */
 const PW = 'GraphDone-Core/dev-neo4j/chromium';
 const JOURNEY_REPEAT = Number(process.env.JOURNEY_REPEAT || 10);
@@ -144,10 +147,16 @@ export const SEQUENCES = {
   'cloud-audit': { adapter: 'cloud-audit', title: 'Cloud live audit (ingested)', blocking: false },
 };
 
+// Sequences no profile runs, and why. Each needs a stack a profile run does not start.
+export const BY_NAME_ONLY = {
+  'prod-smoke': 'needs the owned production stack; scripts/test-production-stack.mjs starts it and runs this by name',
+  'zoom-out-guest-phone': 'needs the hosted offline build; CI\'s "Hosted guest journeys" step builds it and runs this by name',
+};
+
 export const PROFILES = {
   smoke: ['unit-web', 'smoke', 'e2e-auth'],
-  pr: ['unit-web', 'smoke', 'e2e-auth', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'link', 'link-touch', 'relationship-edit', 'zoom-out'],
-  full: ['unit-web', 'smoke', 'e2e-auth', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'link', 'link-touch', 'relationship-edit', 'zoom-out', 'diagnostics', 'showcase', 'matrix', 'vlm', 'perf-scale', 'cloud-audit'],
+  pr: ['unit-web', 'smoke', 'e2e-auth', 'new-user', 'example-resume', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'link', 'link-touch', 'relationship-edit', 'zoom-out'],
+  full: ['unit-web', 'smoke', 'e2e-auth', 'new-user', 'example-resume', 'e2e-graph', 'agent-connection', 'inspector-readability', 'semantic-lod', 'nested-lod', 'item-wires', 'large-symbols', 'schematic-visual', 'layout-recovery', 'organize-labels', 'router-navigation', 'mobile', 'devices', 'perf-budgets', 'link', 'link-touch', 'relationship-edit', 'zoom-out', 'diagnostics', 'showcase', 'matrix', 'vlm', 'perf-scale', 'cloud-audit'],
   report: ['diagnostics', 'showcase', 'matrix', 'vlm', 'perf-scale', 'cloud-audit'],
   live: ['live-journey'],
   journeys: ['journeys'],
