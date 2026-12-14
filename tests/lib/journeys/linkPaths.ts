@@ -108,6 +108,25 @@ async function panIntoView(page: Page, x: number, y: number, toCentre = false) {
 
 /** Hover the card (desktop); if its control (e.g. "+" or the quick-edit gear) is not
  * shown, zoom in on it a step at a time (max 6), as a person would. */
+/** Why a header control is not clickable, for failure messages: the camera's
+ * scale, the scale the cards were last laid out for, the card's detail, and each
+ * matching control's drawn size and display. CI keeps no traces we can read, so
+ * the message has to carry this. */
+async function describeControl(page: Page, item: Item, control: string) {
+  return page.evaluate(({ id, control }) => {
+    const svg = document.querySelector('.graph-container svg') as any;
+    const k = svg?.__zoom?.k;
+    const g = document.querySelector('.graph-container [data-presentation-scale]');
+    const card = Array.from(document.querySelectorAll('.graph-container g.node')).find((e: any) => e.__data__?.id === id);
+    const controls = Array.from(document.querySelectorAll(`${control}[data-node-id="${id}"]`)).map(e => {
+      const r = e.getBoundingClientRect();
+      return `${Math.round(r.width)}x${Math.round(r.height)} display=${(e as HTMLElement).style.display || 'shown'}`;
+    });
+    const round = (v: unknown) => typeof v === 'number' ? v.toFixed(3) : String(v ?? 'none');
+    return `camera k=${round(k)}, laid out for ${g?.getAttribute('data-presentation-scale') ?? 'none'}, card ${card ? card.getAttribute('data-detail') ?? 'no detail' : 'missing'}, ${controls.length} control(s)${controls.length ? ': ' + controls.join('; ') : ''}`;
+  }, { id: item.id, control });
+}
+
 async function revealControl(page: Page, item: Item, control: string) {
   const touch = await isTouch(page);
   let pans = 0;
@@ -136,7 +155,7 @@ async function revealControl(page: Page, item: Item, control: string) {
       found = await find();
     }
     if (found?.hit) return { x: found.x, y: found.y, zoomIn: step, pans };
-    why = found ? `a press on it lands on ${await landsOn(page, found.x, found.y)}` : 'not shown at this zoom';
+    why = found ? `a press on it lands on ${await landsOn(page, found.x, found.y)}` : `not shown at this zoom; ${await describeControl(page, item, control)}`;
     // Zoom toward the card's header, where its controls live.
     await zoomStep(page, box.cx, box.y + Math.min(box.height * 0.25, 30), 'in');
   }
