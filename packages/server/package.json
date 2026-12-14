@@ -1,6 +1,6 @@
 {
   "name": "@graphdone/server",
-  "version": "0.4.4-alpha",
+  "version": "0.4.5-alpha",
   "description": "GraphQL API server for GraphDone",
   "type": "module",
   "main": "dist/index.js",
@@ -44,10 +44,9 @@
     "passport": "^0.7.0",
     "passport-github2": "^0.1.12",
     "passport-google-oauth20": "^2.0.0",
-    "passport-linkedin-oauth2": "^2.0.0",
     "sqlite3": "^6.0.1",
     "uuid": "^11.1.0",
-    "ws": "^8.14.0",
+    "ws": "^8.23.1",
     "graphql-tag": "^2.12.6"
   },
   "devDependencies": {
@@ -58,7 +57,6 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/passport": "^1.0.17",
     "@types/passport-google-oauth20": "^2.0.17",
-    "@types/passport-linkedin-oauth2": "^1.5.6",
     "@types/uuid": "^10.0.0",
     "@types/ws": "^8.5.0",
     "@typescript-eslint/eslint-plugin": "^8.39.1",

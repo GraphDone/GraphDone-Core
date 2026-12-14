@@ -29,9 +29,13 @@ flowchart LR
 | [`physics/`](physics/README.md) | The layout settles, then stays still. |
 | [`ui/`](ui/README.md) | Captcha layout, legibility floor, minimap zoom and the HTTP warning banner. |
 
-Specs that open the "System Overview" or its sub-graphs need the hierarchy demo,
-created by the `create-hierarchy-demo` script of the server package. Tests are
-tagged `@geometry`, except the balance spec (`@balance`).
+Specs that open the "System Overview" or its sub-graphs need the hierarchy demo.
+The `geometry` project depends on a setup project,
+[`hierarchy-demo.setup.ts`](hierarchy-demo.setup.ts), which runs the server
+package's `create-hierarchy-demo` script first; it creates the demo only when it
+is missing, in the Neo4j that `NEO4J_URI`, `NEO4J_USER` and `NEO4J_PASSWORD` (or
+`packages/server/.env`) name. Tests are tagged `@geometry`, except the balance
+spec (`@balance`).
 
 ## How to run
 

@@ -129,6 +129,12 @@ test('aggregate waits for the production job and selects it on main PRs', () => 
   assert.ok(ci.jobs['prod-smoke'].steps.some(step => step.run?.includes('node scripts/test-production-stack.mjs')));
 });
 
+test('the security scan runs the production audit gate with a fresh npm cache', () => {
+  const step = ci.jobs['security-scan'].steps.find(s => s.name === 'Reject high and critical production dependency advisories');
+  assert.equal(step.run, 'node scripts/audit-production.mjs');
+  assert.match(step.env.NPM_CONFIG_CACHE, /runner\.temp/);
+});
+
 test('every required job, including the UI fit matrix, can fail CI on its own', () => {
   for (const name of required) {
     const results = Object.fromEntries(required.map(job => [job, 'success']));

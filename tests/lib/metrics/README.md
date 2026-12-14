@@ -16,6 +16,7 @@ flowchart LR
 
 | Path | What it is |
 | --- | --- |
+| [`requirements.txt`](requirements.txt) | The Python packages the script imports. |
 | [`balance_metrics.py`](balance_metrics.py) | Separates the drawn graph from the background by edge density, then reports centroid offset from the centre, bounding-box coverage, content usage, left/right and top/bottom margin balance, quadrant mass and an informational `balanceScore` (0–100). |
 
 ## How to run
@@ -24,7 +25,7 @@ flowchart LR
 python3 tests/lib/metrics/balance_metrics.py <image> [--annotate <out.jpg>]
 ```
 
-Needs Python 3 with `opencv-python` (`cv2`) and `numpy`. In this repo it is called
+Needs Python 3 with OpenCV (`cv2`) and `numpy`: `pip install -r tests/lib/metrics/requirements.txt`. Without them the balance spec skips and names the missing module. In this repo it is called
 by [`tests/diagnostics/layout/`](../../diagnostics/layout/README.md); the hosted
 build's live audit also uses it.
 

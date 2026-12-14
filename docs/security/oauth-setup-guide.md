@@ -189,7 +189,7 @@ Copy the output and use it as your `SESSION_SECRET` value.
 2. ✅ Passport.js initialized with OAuth strategies
 3. ✅ OAuth initiation routes for each provider
 4. ✅ OAuth callback handlers with JWT token generation
-5. ✅ Frontend token handling via URL parameters
+5. ✅ A one-time handover code the sign-in page confirms before it stores the session
 
 The OAuth routes are automatically enabled when you provide OAuth credentials in your `.env` file.
 
@@ -201,8 +201,11 @@ The OAuth routes are automatically enabled when you provide OAuth credentials in
 4. **Server receives callback** - Passport.js validates the OAuth response
 5. **User creation/linking** - Server finds or creates user via `findOrCreateUserFromOAuth()`
 6. **JWT token generation** - Server generates a JWT token for the user
-7. **Frontend redirect** - Server redirects to `/login?token=<jwt_token>`
-8. **Token storage** - Frontend saves token to localStorage and navigates to dashboard
+7. **Frontend redirect** - Server keeps the token and redirects to `/login#handover=<code>`, a one-time code that expires after two minutes. It sits in the address fragment, so it is not sent to servers, logged or passed on as a referrer, and the page removes it at once.
+8. **Confirmation** - The sign-in page asks the server which account the code belongs to (`POST /auth/session/handover/preview`) and shows "Finish signing in as …?"
+9. **Token storage** - When the person presses Continue, the page exchanges the code for the token (`POST /auth/session/handover/complete`, single use), stores it and opens the app. Nothing is stored before Continue.
+
+The handover codes live in the API process's memory, so a sign-in must start and finish on the same API process.
 
 ### OAuth Routes Available
 
@@ -311,10 +314,10 @@ Current implementation status:
 ### ✅ Completed
 - [x] OAuth npm packages installed
 - [x] SQLite schema with oauth_providers table
-- [x] OAuth helper methods in sqlite-auth.ts
+- [x] Sign-in account lookup and linking (`findOrCreateUserFromOAuth` in sqlite-auth.ts, `oauth-account.ts`)
 - [x] OAuth strategy configurations
-- [x] GraphQL schema with OAuth types
-- [x] OAuth resolvers
+- [x] GraphQL types for the admin provider settings (`OAuthProviderConfig`)
+- [x] Resolvers for the admin provider settings
 - [x] Social login UI buttons
 - [x] Environment variable configuration template
 
@@ -351,9 +354,9 @@ CREATE TABLE oauth_providers (
   email TEXT,
   name TEXT,
   avatar TEXT,
-  accessToken TEXT,                -- Encrypted OAuth access token
-  refreshToken TEXT,               -- Encrypted OAuth refresh token
-  profile TEXT,                    -- JSON stringified profile data
+  accessToken TEXT,                -- unused: sign-in stores no provider token
+  refreshToken TEXT,               -- unused: sign-in stores no provider token
+  profile TEXT,                    -- unused: sign-in stores no profile
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   UNIQUE (provider, providerId),
@@ -361,35 +364,11 @@ CREATE TABLE oauth_providers (
 )
 ```
 
-## GraphQL API
+## API
 
-### Queries
-
-**Get OAuth providers linked to current user:**
-```graphql
-query MyOAuthProviders {
-  myOAuthProviders {
-    provider
-    providerId
-    email
-    name
-    avatar
-    createdAt
-  }
-}
-```
-
-### Mutations
-
-**Unlink OAuth provider:**
-```graphql
-mutation UnlinkOAuth($provider: String!) {
-  unlinkOAuthProvider(provider: $provider) {
-    success
-    message
-  }
-}
-```
+Sign-in is REST: the browser goes to `/auth/<provider>` and returns to the provider's callback URL. GraphQL has no
+sign-in or account-linking operations for OAuth; it has only the admin's provider settings
+(`oauthProviderConfigs`, `oauthProviderConfig`, `updateOAuthProviderConfig`, `deleteOAuthProviderConfig`).
 
 ## Additional Resources
 

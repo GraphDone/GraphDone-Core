@@ -25,7 +25,7 @@ flowchart LR
 | [`web/`](web/README.md) | `@graphdone/web`: the single-page app. Graph canvas, list/kanban/gantt views, sign-in, admin. With offline sync enabled (the hosted build at graphdone.com), guests work in a browser-local IndexedDB workspace. | [`web/src/App.tsx`](web/src/App.tsx) |
 | [`server/`](server/README.md) | `@graphdone/server`: the API. GraphQL over Neo4j for work items, SQLite for users and sessions, plus auth, agent and operations routes. Falls back to an auth-only mode when Neo4j is down. | [`server/src/index.ts`](server/src/index.ts) |
 | [`mcp-server/`](mcp-server/README.md) | `@graphdone/mcp-server`: Model Context Protocol tools so an agent such as Claude Code can browse and edit the graph in Neo4j. | [`mcp-server/src/index.ts`](mcp-server/src/index.ts) |
-| [`core/`](core/README.md) | `@graphdone/core`: shared TypeScript (graph model, priority maths, agent contract, operations service). | [`core/src/index.ts`](core/src/index.ts) |
+| [`core/`](core/README.md) | `@graphdone/core`: shared TypeScript (agent contract, agent prompt, task assignee, operations service). | [`core/src/index.ts`](core/src/index.ts) |
 
 `core` is built first: Turbo's `build` task depends on `^build`, and `test` on `build`.
 

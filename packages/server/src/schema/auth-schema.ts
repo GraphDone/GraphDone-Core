@@ -38,16 +38,6 @@ export const authTypeDefs = gql`
     metadata: String
   }
 
-  input ChangePasswordInput {
-    currentPassword: String!
-    newPassword: String!
-  }
-
-  input ResetPasswordInput {
-    token: String!
-    newPassword: String!
-  }
-
   input CreateUserInput {
     email: String!
     username: String!
@@ -131,20 +121,6 @@ export const authTypeDefs = gql`
     defaultAccounts: [DefaultAccount!]!
   }
 
-  type OAuthProvider {
-    provider: String!
-    providerId: String!
-    email: String
-    name: String
-    avatar: String
-    createdAt: String!
-  }
-
-  input OAuthLoginInput {
-    provider: String!
-    code: String!
-  }
-
   # OAuth Provider Configuration (Admin Only)
   type OAuthProviderConfig {
     provider: String!
@@ -175,9 +151,6 @@ export const authTypeDefs = gql`
     # Check if email/username is available
     checkAvailability(email: String, username: String): MessageResponse!
     
-    # Verify email token
-    verifyEmailToken(token: String!): MessageResponse!
-    
     # Get public system settings
     systemSettings: SystemSettings!
     
@@ -194,9 +167,6 @@ export const authTypeDefs = gql`
     # Get graphs in a specific folder
     folderGraphs(folderId: String!): [GraphFolderMapping!]!
 
-    # Get OAuth providers for current user
-    myOAuthProviders: [OAuthProvider!]!
-
     # Get OAuth provider configurations (Admin only)
     oauthProviderConfigs: [OAuthProviderConfig!]!
     oauthProviderConfig(provider: String!): OAuthProviderConfig
@@ -212,20 +182,6 @@ export const authTypeDefs = gql`
     
     # Profile management
     updateProfile(input: UpdateProfileInput!): User!
-    changePassword(input: ChangePasswordInput!): MessageResponse!
-    
-    # Email verification
-    sendVerificationEmail: MessageResponse!
-    verifyEmail(token: String!): MessageResponse!
-    
-    # Password reset
-    requestPasswordReset(email: String!): MessageResponse!
-    resetPassword(input: ResetPasswordInput!): MessageResponse!
-    
-    # Team management (for GRAPH_MASTER role)
-    createTeam(name: String!, description: String): Team!
-    inviteToTeam(email: String!, teamId: String!, role: UserRole!): MessageResponse!
-    acceptInvite(inviteToken: String!): AuthPayload!
     
     # Role management (for PATH_KEEPER and GRAPH_MASTER)
     updateUserRole(userId: String!, role: UserRole!): User!
@@ -263,10 +219,6 @@ export const authTypeDefs = gql`
     
     # Reorder graphs within folder
     reorderGraphsInFolder(folderId: String!, graphOrders: [GraphOrderInput!]!): MessageResponse!
-
-    # OAuth mutations
-    oauthLogin(input: OAuthLoginInput!): AuthPayload!
-    unlinkOAuthProvider(provider: String!): MessageResponse!
 
     # OAuth provider configuration mutations (Admin only)
     updateOAuthProviderConfig(input: OAuthProviderConfigInput!): OAuthProviderConfig!

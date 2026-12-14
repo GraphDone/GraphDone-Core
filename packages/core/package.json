@@ -1,7 +1,7 @@
 {
   "name": "@graphdone/core",
-  "version": "0.4.4-alpha",
-  "description": "Core graph engine for GraphDone",
+  "version": "0.4.5-alpha",
+  "description": "Shared contracts for GraphDone: agent discovery and limits, agent prompt, task assignee, operations service",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -13,12 +13,7 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist coverage"
   },
-  "dependencies": {
-    "uuid": "^11.1.1",
-    "neo4j-driver": "^5.15.0"
-  },
   "devDependencies": {
-    "@types/uuid": "^9.0.7",
     "@typescript-eslint/eslint-plugin": "^8.39.1",
     "@typescript-eslint/parser": "^8.39.1",
     "@vitest/coverage-v8": "^4.1.12",

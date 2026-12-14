@@ -209,7 +209,7 @@ graph TB
     end
     
     subgraph "Business Logic"
-        CORE[Graph Engine<br/>@graphdone/core]
+        CORE[Shared contracts<br/>@graphdone/core]
         PRIORITY[Priority Calculator]
         ALGO[Graph Algorithms<br/>Path finding, cycles]
     end
@@ -335,9 +335,12 @@ graph TB
     GRAPH_STRUCT --> REDIS
 ```
 
-### Core Graph Engine Implementation
+### Core Graph Engine (earlier design, not implemented)
 
-The heart of GraphDone is a custom graph engine optimized for collaborative workflows and real-time updates.
+An earlier design for an in-memory graph engine. It is not the implementation: an
+unused copy of these classes was removed from `@graphdone/core`, which now holds
+only shared contracts. Work items live in Neo4j behind the GraphQL API, and the
+weighted priority below is computed in Cypher by the MCP server.
 
 ```mermaid
 classDiagram
@@ -662,7 +665,7 @@ agent.subscribe('node.priorityChanged', async (node) => {
 ## Implementation Status & Next Steps
 
 ### ✅ **Completed Foundation**
-- **Core Graph Engine**: Full implementation with priority calculation, pathfinding, cycle detection
+- **Weighted priority**: executive, individual and community priority combined in Cypher by the MCP server
 - **GraphQL API**: Complete server with real-time subscriptions
 - **Database Layer**: PostgreSQL with Prisma ORM and proper relationships
 - **Web Application**: React + D3.js visualization with responsive design
@@ -683,7 +686,7 @@ Visit http://localhost:3000 to see the working application!
 ### 🛣️ **Development Roadmap**
 
 **Foundation (Completed) ✅**
-- Core graph engine with priority calculation and algorithms
+- Weighted priority calculation
 - GraphQL API server with real-time subscriptions
 - React web application with D3.js visualization
 - Development infrastructure and CI/CD

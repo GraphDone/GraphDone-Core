@@ -2,8 +2,9 @@ import {COMPACT_WORKSPACE_QUERY} from '../hooks/useCompactWorkspace';
 import { offlineEnabled } from '../lib/offline/engine';
 import { skipBackgroundPoll, useHostedUsage } from '../lib/hostedUsage';
 import { WorkspaceViewTabs } from '../components/WorkspaceViewTabs';
+import { onGraphRequests } from '../lib/graphRequests';
 import { AgentConnection } from '../components/AgentConnection';
-import type { WorkItem } from '../types/graph';
+import type { Graph, WorkItem } from '../types/graph';
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, Share2, Users, Network, Orbit, Database, AlertTriangle, Map, X, Minimize2, Maximize2, Edit3, Trash2, FolderPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -29,6 +30,7 @@ import { UndoStack } from '../lib/undoStack';
 import { useNotifications } from '../contexts/NotificationContext';
 
 export function Workspace() {
+  const { currentGraph, availableGraphs, getBreadcrumb, ascendTo, canEditGraph, canDeleteGraph } = useGraph();
   const { usage: cloudUsage } = useHostedUsage();
   const cloudPaused = !offlineEnabled && !!cloudUsage && cloudUsage.status !== 'AVAILABLE';
   const [showAgentConnection, setShowAgentConnection] = useState(false);
@@ -39,6 +41,19 @@ export function Workspace() {
   const [showDeleteGraphModal, setShowDeleteGraphModal] = useState(false);
   const [showGraphSelectionModal, setShowGraphSelectionModal] = useState(false);
   const [graphToEdit, setGraphToEdit] = useState<any>(null);
+  const [graphToDelete, setGraphToDelete] = useState<Graph | null>(null);
+  const openCreateGraph = useCallback(() => setShowCreateGraphModal(true), []);
+  const openEditGraph = useCallback((graph: Graph) => {
+    if (!canEditGraph(graph.id)) return;
+    setGraphToEdit(graph);
+    setShowUpdateGraphModal(true);
+  }, [canEditGraph]);
+  const openDeleteGraph = useCallback((graph: Graph) => {
+    if (!canDeleteGraph(graph.id)) return;
+    setGraphToDelete(graph);
+    setShowDeleteGraphModal(true);
+  }, [canDeleteGraph]);
+  useEffect(() => onGraphRequests({ create: openCreateGraph, edit: openEditGraph, delete: openDeleteGraph }), [openCreateGraph, openDeleteGraph, openEditGraph]);
   const { viewMode, setViewMode } = useViewMode();
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia(COMPACT_WORKSPACE_QUERY).matches
@@ -63,8 +78,17 @@ export function Workspace() {
     try { window.localStorage.setItem(LAYOUT_MODE_STORAGE_KEY, next); } catch { /* storage unavailable */ }
     (window as any).triggerLayoutMode?.(next);
   };
-  const { currentGraph, availableGraphs, getBreadcrumb, ascendTo, canEditGraph } = useGraph();
   const { currentTeam, currentUser } = useAuth();
+  useEffect(() => {
+    if (graphToEdit && !canEditGraph(graphToEdit.id)) {
+      setShowUpdateGraphModal(false);
+      setGraphToEdit(null);
+    }
+    if (graphToDelete && !canDeleteGraph(graphToDelete.id)) {
+      setShowDeleteGraphModal(false);
+      setGraphToDelete(null);
+    }
+  }, [canDeleteGraph, canEditGraph, graphToDelete, graphToEdit]);
   const [undoStack] = useState(() => new UndoStack(36));
   const { showSuccess, showError } = useNotifications();
   useEffect(() => { undoStack.clear(); }, [currentGraph?.id, currentUser?.id, undoStack]);
@@ -163,14 +187,7 @@ export function Workspace() {
               
               {/* Graph Selector - Full Featured */}
               <div className="flex-1 min-w-0">
-                <GraphSelector
-                  onCreateGraph={() => setShowCreateGraphModal(true)}
-                  onEditGraph={(graph) => {
-                    setGraphToEdit(graph);
-                    setShowUpdateGraphModal(true);
-                  }}
-                  onDeleteGraph={(graph) => setShowDeleteGraphModal(true)}
-                />
+                <GraphSelector onCreateGraph={openCreateGraph} onEditGraph={openEditGraph} onDeleteGraph={openDeleteGraph} />
               </div>
             </div>
           </div>
@@ -231,7 +248,7 @@ export function Workspace() {
       {breadcrumb.length > 1 && (
         <div
           data-testid="graph-breadcrumb"
-          className="bg-gray-800/30 backdrop-blur-sm border-b border-gray-700/20 px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1 text-sm overflow-x-auto"
+          className="bg-gray-800/30 backdrop-blur-sm border-b border-gray-700/20 px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1 text-sm overflow-x-auto short:hidden"
         >
           <button
             onClick={() => ascendTo(breadcrumb[breadcrumb.length - 2].id)}
@@ -399,8 +416,9 @@ export function Workspace() {
            <button
              data-testid="graph-zoom-extents"
              data-graph-fit-obstacle="true"
+             data-graph-zoom-through="true"
              onClick={() => (window as any).triggerZoomToFit?.()}
-             className="absolute top-3 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-gray-600 bg-gray-900/90 text-gray-200 hover:text-white hover:border-green-400 transition-colors"
+             className="touch-none absolute top-3 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-gray-600 bg-gray-900/90 text-gray-200 hover:text-white hover:border-green-400 transition-colors"
              title="Zoom to fit — frame all nodes"
              aria-label="Zoom to fit — frame all nodes"
            >
@@ -411,9 +429,10 @@ export function Workspace() {
            <button
              data-testid="graph-organize"
              data-graph-fit-obstacle="true"
+             data-graph-zoom-through="true"
              disabled={!currentGraph || !canEditGraph(currentGraph.id)}
              onClick={() => (window as any).__organizeGraph?.()}
-             className="absolute top-28 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-teal-500/60 bg-gray-900/90 text-teal-200 hover:text-white hover:border-teal-300 transition-colors"
+             className="touch-none absolute top-28 left-3 z-40 flex items-center justify-center w-11 h-11 rounded-full shadow-lg backdrop-blur-sm border border-teal-500/60 bg-gray-900/90 text-teal-200 hover:text-white hover:border-teal-300 transition-colors"
              title="Organize around connections — place hubs centrally"
              aria-label="Organize around connections"
            >
@@ -426,8 +445,9 @@ export function Workspace() {
            <button
              data-testid="graph-layout-toggle"
              data-graph-fit-obstacle="true"
+             data-graph-zoom-through="true"
              onClick={toggleLayoutMode}
-             className={`hidden md:flex absolute top-16 left-3 z-40 items-center justify-center w-10 h-10 rounded-full shadow-lg backdrop-blur-sm border transition-colors ${
+             className={`touch-none hidden md:flex absolute top-16 left-3 z-40 items-center justify-center w-10 h-10 rounded-full shadow-lg backdrop-blur-sm border transition-colors ${
                layoutMode === 'hierarchical'
                  ? 'bg-blue-600/90 border-blue-400 text-white hover:bg-blue-500/90'
                  : 'bg-gray-900/90 border-gray-600 text-gray-300 hover:text-white hover:border-blue-400'
@@ -439,7 +459,7 @@ export function Workspace() {
            </button>
            {inspectorNode && (
              <div className={`absolute z-40 inset-x-3 bottom-3 md:inset-x-auto md:top-3 md:right-3 ${showMiniMap ? 'md:bottom-56' : 'md:bottom-3'}`}>
-               <NodeInspector maxHeight={isMobile ? undefined : '100%'} node={inspectorNode} onClose={() => setInspectorNode(null)} onEdit={() => { setQuickEditRequest(inspectorNode); setInspectorNode(null); }} onConnect={viewMode === 'graph' ? () => { setConnectRequest(inspectorNode); setInspectorNode(null); } : undefined} />
+               <NodeInspector maxHeight={isMobile ? undefined : '100%'} node={inspectorNode} onClose={() => setInspectorNode(null)} onEdit={() => { setQuickEditRequest(inspectorNode); setInspectorNode(null); }} onConnect={viewMode === 'graph' && currentGraph && canEditGraph(currentGraph.id) ? () => { setConnectRequest(inspectorNode); setInspectorNode(null); } : undefined} />
              </div>
            )}
           </div>
@@ -484,8 +504,10 @@ export function Workspace() {
       {/* Mini-Map Toggle Button - Shows when mini-map is hidden (desktop only) */}
       {viewMode === 'graph' && currentGraph && !showMiniMap && !isMobile && createPortal(
         <button
+          data-graph-fit-obstacle="true"
+          data-graph-zoom-through="true"
           onClick={() => setShowMiniMap(true)}
-          className="fixed bottom-4 right-4 bg-gray-800/90 backdrop-blur-sm border border-gray-600 rounded-lg p-3 shadow-xl hover:bg-gray-700/90 transition-all duration-200 z-50"
+          className="touch-none fixed bottom-4 right-4 bg-gray-800/90 backdrop-blur-sm border border-gray-600 rounded-lg p-3 shadow-xl hover:bg-gray-700/90 transition-all duration-200 z-50"
           title="Show Mini-Map"
         >
           <Map className="h-5 w-5 text-gray-400" />
@@ -531,10 +553,14 @@ export function Workspace() {
       )}
 
       {/* Delete Graph Modal */}
-      {showDeleteGraphModal && currentGraph && (
+      {showDeleteGraphModal && (graphToDelete || currentGraph) && (
         <DeleteGraphModal
           isOpen={showDeleteGraphModal}
-          onClose={() => setShowDeleteGraphModal(false)}
+          graph={graphToDelete}
+          onClose={() => {
+            setShowDeleteGraphModal(false);
+            setGraphToDelete(null);
+          }}
         />
       )}
     </div>

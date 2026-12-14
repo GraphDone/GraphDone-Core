@@ -201,8 +201,8 @@ npm test -- tls.test.ts
 # Run comprehensive TLS integration tests
 ./scripts/test-tls.sh
 
-# Run E2E tests including TLS scenarios
-npm run test:e2e -- tls-integration.spec.ts
+# Check how browsers treat the dev certificate
+npm run test:https
 ```
 
 ## Troubleshooting
@@ -261,8 +261,8 @@ npm run dev
 curl -k https://localhost:4128/health
 curl -k https://localhost:4128/graphql -d '{"query":"{ __typename }"}'
 
-# 4. Run TLS integration tests
-npm run test:e2e -- tests/e2e/tls-integration.spec.ts
+# 4. Check how browsers treat the dev certificate
+npm run test:https
 ```
 
 ### Common Problems & Solutions
@@ -299,8 +299,8 @@ GraphDone-Core/
 ├── deployment/
 │   ├── docker-compose.yml      # Standard HTTP Docker config
 │   └── docker-compose.yml # HTTPS Docker config
-├── tests/e2e/
-│   └── tls-integration.spec.ts  # E2E TLS tests
+├── tests/integration/
+│   └── ssl-certificate-analysis.js  # browser certificate checks (npm run test:https)
 └── deployment/certs/           # Generated certificates (dev certs gitignored)
     ├── server-key.pem
     └── server-cert.pem

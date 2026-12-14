@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { cardBox, clickable, Item } from './workspace';
 
 /**
@@ -7,7 +7,7 @@ import { cardBox, clickable, Item } from './workspace';
  * Each path returns what it took (zoom steps, etc.) so reports can show friction.
  */
 export type PathResult = { zoomIn?: number; zoomOut?: number; pans?: number };
-export type LinkPath = { id: string; title: string; run: (page: Page, a: Item, b: Item) => Promise<PathResult> };
+export type LinkPath = { id: string; title: string; expectedType?: string; run: (page: Page, a: Item, b: Item) => Promise<PathResult> };
 
 
 const isTouch = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches);
@@ -27,18 +27,102 @@ async function longPress(page: Page, x: number, y: number) {
   await cdp.detach();
 }
 
+/** The point nearest (x, y) where a gesture lands on the bare canvas, not on a
+ * card, a floating control or an overlay: a person pinches or scrolls where the
+ * graph is exposed. A pinch over a floating button zooms too since #349 (its
+ * own journey, zoom-over-controls), but a panel such as the minimap does not, and a
+ * finger that starts on a card drags the card instead of zooming (reproduced:
+ * k unchanged, card moved ~60-80 px a step). With reaches, the points that far
+ * left and right of it must be bare canvas too, so neither finger of a pinch
+ * starts or ends on a card, a control or off the screen. */
+async function canvasPoint(page: Page, x: number, y: number, reaches: number[] = []) {
+  return page.evaluate(({ x, y, reaches }) => {
+    const host = document.querySelector('.graph-container')!;
+    const svg = host.querySelector(':scope > svg');
+    const view = visualViewport;
+    const inView = (px: number, py: number) =>
+      px >= (view?.offsetLeft ?? 0) + 2 && px <= (view?.offsetLeft ?? 0) + (view?.width ?? innerWidth) - 2 &&
+      py >= (view?.offsetTop ?? 0) + 2 && py <= (view?.offsetTop ?? 0) + (view?.height ?? innerHeight) - 2;
+    const inGraph = (px: number, py: number) => {
+      const hit = inView(px, py) ? document.elementFromPoint(px, py) : null;
+      return !!hit && !!svg && svg.contains(hit);
+    };
+    const bare = (px: number, py: number) => inGraph(px, py) && !document.elementFromPoint(px, py)!.closest('g.node, .edge-label-group');
+    const fits = (px: number, py: number) => bare(px, py) && reaches.every(r => bare(px - r, py) && bare(px + r, py));
+    if (fits(x, y)) return { x, y };
+    const f = host.getBoundingClientRect();
+    let best: { x: number; y: number } | null = null, bestDistance = Infinity;
+    for (let px = f.left + 20; px < f.right - 20; px += 24)
+      for (let py = f.top + 20; py < f.bottom - 20; py += 24) {
+        const distance = Math.hypot(px - x, py - y);
+        if (distance < bestDistance && fits(px, py)) { best = { x: px, y: py }; bestDistance = distance; }
+      }
+    return best;
+  }, { x, y, reaches });
+}
+
+/** Finger distance from the pinch's centre at its start and end: each step zooms 1.6x. */
+const PINCH_NEAR = 40, PINCH_FAR = 64;
+
 /** One zoom step at (x, y): a mouse-wheel notch on desktop, a two-finger pinch on
- * touch (CDP pinch, so touch projects run Chromium with device emulation). */
-async function zoomStep(page: Page, x: number, y: number, direction: 'in' | 'out') {
+ * touch. The pinch's contacts are placed explicitly:
+ * Chromium's synthesized pinch puts its fingers 70-300 px above and below the
+ * centre, depending on the device, where they can start on a card, a control or
+ * off the screen while the centre is on bare canvas, and then nothing zooms. */
+async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 'out') {
+  const before = await camera(page);
+  let at: { x: number; y: number };
+  // Read before the gesture: afterwards the graph has scaled round the centre,
+  // and a pinch that started on bare canvas beside a card reads as a card.
+  let startedOn = '';
+  const where = async (fingers: number[]) => {
+    const contacts = [];
+    for (const r of fingers) for (const dx of [-r, r]) contacts.push(`${dx > 0 ? '+' : ''}${dx}: ${await landsOn(page, at.x + dx, at.y)}`);
+    startedOn = `${await landsOn(page, at.x, at.y)}${contacts.length ? '; fingers ' + contacts.join(', ') : ''}`;
+  };
   if (await isTouch(page)) {
+    const point = await canvasPoint(page, atX, atY, [PINCH_NEAR, PINCH_FAR]);
+    // Pinching at the target instead would start a finger on the card, which
+    // drags it rather than zooming: say so rather than fail later as "no zoom".
+    if (!point) throw new Error(`no bare canvas for a pinch near ${Math.round(atX)},${Math.round(atY)} (lands on ${await landsOn(page, atX, atY)}; camera k=${before.k})`);
+    const { x, y } = at = point;
+    await where([PINCH_NEAR, PINCH_FAR]);
+    const [from, to] = direction === 'in' ? [PINCH_NEAR, PINCH_FAR] : [PINCH_FAR, PINCH_NEAR];
+    // Only touch events from this session: turning touch emulation on in a CDP
+    // session and then detaching it turns the page's pointer back to fine, and
+    // the rest of the journey would run as a mouse user (#350).
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.synthesizePinchGesture', { x, y, scaleFactor: direction === 'in' ? 1.6 : 0.62, gestureSourceType: 'touch' } as any);
-    await cdp.detach();
+    try {
+      for (let step = 0; step <= 8; step++) {
+        const distance = from + (to - from) * step / 8;
+        const touchPoints = [{ x: Math.round(x - distance), y: Math.round(y), id: 1 }, { x: Math.round(x + distance), y: Math.round(y), id: 2 }];
+        await cdp.send('Input.dispatchTouchEvent', { type: step ? 'touchMove' : 'touchStart', touchPoints } as any);
+        await page.waitForTimeout(30);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] } as any);
+    } catch (error) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] } as any).catch(() => {});
+      throw error;
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
   } else {
+    const { x, y } = at = (await canvasPoint(page, atX, atY)) ?? { x: atX, y: atY };
+    await where([]);
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, direction === 'in' ? -240 : 240);
   }
   await page.waitForTimeout(450);
+  const after = await camera(page);
+  return `k ${before.k}->${after.k} page scale ${after.page} at ${Math.round(at.x)},${Math.round(at.y)} (started on ${startedOn})`;
+}
+
+/** The graph camera's zoom and the browser's own page zoom, for failure messages. */
+function camera(page: Page) {
+  return page.evaluate(() => {
+    const k = (document.querySelector('.graph-container > svg') as any)?.__zoom?.k;
+    return { k: typeof k === 'number' ? k.toFixed(3) : 'none', page: (visualViewport?.scale ?? 1).toFixed(2) };
+  });
 }
 
 /** Start each path from the whole graph in view. Phones have no fit button, so
@@ -55,6 +139,12 @@ async function landsOn(page: Page, x: number, y: number) {
   return page.evaluate(({ x, y }) => {
     const hit = document.elementFromPoint(x, y);
     if (!hit) return 'nothing (off screen)';
+    // The whole graph sits inside [data-testid=workspace-content]: name what in
+    // the graph was hit first, or a card would read the same as bare canvas.
+    if (hit.closest('g.node')) return 'a card';
+    if (hit.closest('.edge-label-group')) return 'edge label';
+    const svg = document.querySelector('.graph-container > svg');
+    if (svg && svg.contains(hit)) return `bare canvas (${hit.tagName.toLowerCase()})`;
     const tagged = hit.closest('[data-testid]');
     if (tagged) return `[data-testid=${tagged.getAttribute('data-testid')}]`;
     const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
@@ -108,10 +198,43 @@ async function panIntoView(page: Page, x: number, y: number, toCentre = false) {
 
 /** Hover the card (desktop); if its control (e.g. "+" or the quick-edit gear) is not
  * shown, zoom in on it a step at a time (max 6), as a person would. */
+/** Why a header control is not clickable, for failure messages: the camera's
+ * scale, the scale the cards were last laid out for, the card's detail, and each
+ * matching control's drawn size and display. CI keeps no traces we can read, so
+ * the message has to carry this. */
+async function describeControl(page: Page, item: Item, control: string) {
+  return page.evaluate(({ id, control }) => {
+    const svg = document.querySelector('.graph-container svg') as any;
+    const k = svg?.__zoom?.k;
+    const g = document.querySelector('.graph-container [data-presentation-scale]');
+    const card = Array.from(document.querySelectorAll('.graph-container g.node')).find((e: any) => e.__data__?.id === id);
+    const controls = Array.from(document.querySelectorAll(`${control}[data-node-id="${id}"]`)).map(e => {
+      const r = e.getBoundingClientRect();
+      return `${Math.round(r.width)}x${Math.round(r.height)} display=${(e as HTMLElement).style.display || 'shown'}`;
+    });
+    const round = (v: unknown) => typeof v === 'number' ? v.toFixed(3) : String(v ?? 'none');
+    return `camera k=${round(k)}, laid out for ${g?.getAttribute('data-presentation-scale') ?? 'none'}, card ${card ? card.getAttribute('data-detail') ?? 'no detail' : 'missing'}, ${controls.length} control(s)${controls.length ? ': ' + controls.join('; ') : ''}`;
+  }, { id: item.id, control });
+}
+
+/** Where keyboard focus is, and what became of the item's card and its quick-edit
+ * control, for failure messages (CI keeps no traces we can read). */
+async function describeFocus(page: Page, item: Item) {
+  return page.evaluate(id => {
+    const describe = (e: Element | null) => !e ? 'nothing' : e === document.body ? 'body'
+      : `${e.tagName.toLowerCase()}${e.getAttribute('class') ? '.' + e.getAttribute('class')!.split(' ').join('.') : ''}${e.getAttribute('aria-label') ? ` "${e.getAttribute('aria-label')}"` : ''}`;
+    const card = Array.from(document.querySelectorAll('.graph-container g.node')).find((e: any) => e.__data__?.id === id);
+    const icon = document.querySelector(`.node-edit-icon[data-node-id="${id}"]`);
+    const open = document.querySelectorAll('[role="dialog"]').length;
+    return `focused ${describe(document.activeElement)}; card ${card ? card.getAttribute('data-detail') ?? 'no detail' : 'missing'}${card && (card as SVGElement).style.display === 'none' ? ' (hidden)' : ''}; quick-edit control ${icon ? (icon.isConnected ? 'present' : 'detached') : 'missing'}${icon && (icon as SVGElement).style.display === 'none' ? ' (hidden)' : ''}; ${open} dialog(s) open`;
+  }, item.id);
+}
+
 async function revealControl(page: Page, item: Item, control: string) {
   const touch = await isTouch(page);
   let pans = 0;
   let why = '';
+  const steps: string[] = [];
   const find = () => page.evaluate(({ id, control }) => {
     for (const e of Array.from(document.querySelectorAll(`${control}[data-node-id="${id}"]`))) {
       const r = e.getBoundingClientRect();
@@ -136,24 +259,25 @@ async function revealControl(page: Page, item: Item, control: string) {
       found = await find();
     }
     if (found?.hit) return { x: found.x, y: found.y, zoomIn: step, pans };
-    why = found ? `a press on it lands on ${await landsOn(page, found.x, found.y)}` : 'not shown at this zoom';
+    why = found ? `a press on it lands on ${await landsOn(page, found.x, found.y)}` : `not shown at this zoom; ${await describeControl(page, item, control)}`;
     // Zoom toward the card's header, where its controls live.
-    await zoomStep(page, box.cx, box.y + Math.min(box.height * 0.25, 30), 'in');
+    steps.push(await zoomStep(page, box.cx, box.y + Math.min(box.height * 0.25, 30), 'in'));
   }
-  throw new Error(`no clickable ${control} on ${item.title}, even after zooming in 6 steps (last check: ${why})`);
+  throw new Error(`no clickable ${control} on ${item.title}, even after zooming in 6 steps (last check: ${why}). Zoom steps: ${steps.join('; ')}`);
 }
 
 /** Bring the target into view the way a person would: zoom out over the canvas (max 6). */
 async function findOnScreen(page: Page, item: Item) {
   let why = '';
+  const steps: string[] = [];
   for (let step = 0; step <= 6; step++) {
     const seen = await onScreen(page, item);
     if ('box' in seen) return { box: seen.box, zoomOut: step };
     why = seen.why;
     const frame = await page.locator('.graph-container').boundingBox();
-    await zoomStep(page, frame!.x + frame!.width / 2, frame!.y + frame!.height / 2, 'out');
+    steps.push(await zoomStep(page, frame!.x + frame!.width / 2, frame!.y + frame!.height / 2, 'out'));
   }
-  throw new Error(`${item.title} could not be brought on screen to click after 6 zoom-outs (last check: ${why})`);
+  throw new Error(`${item.title} could not be brought on screen to click after 6 zoom-outs (last check: ${why}). Zoom steps: ${steps.join('; ')}`);
 }
 
 export const LINK_PATHS: (LinkPath & { desktopOnly?: boolean })[] = [
@@ -217,20 +341,73 @@ export const LINK_PATHS: (LinkPath & { desktopOnly?: boolean })[] = [
   },
   {
     id: 'context-menu',
+    expectedType: 'BLOCKS',
     title: 'open an item\'s menu (right-click, or long-press on touch), "Connect to Existing Work Items", pick the other item',
     async run(page, a, b) {
       await frameAll(page);
       const from = await findOnScreen(page, a);
-      if (await isTouch(page)) await longPress(page, from.box.cx, from.box.cy);
-      else await page.mouse.click(from.box.cx, from.box.cy, { button: 'right' });
-      const connect = page.getByText('Connect to Existing Work Items', { exact: true });
-      await expect(connect, 'the item\'s menu must open').toBeVisible({ timeout: 5000 });
-      await connect.click();
-      const search = page.getByPlaceholder('Search work items by title or type');
+      const touch = await isTouch(page);
+      const dialog = page.getByRole('dialog', { name: 'Connect Work Item' });
+      const openDialog = async () => {
+        if (touch) await longPress(page, from.box.cx, from.box.cy);
+        else await page.mouse.click(from.box.cx, from.box.cy, { button: 'right' });
+        const connect = page.getByText('Connect to Existing Work Items', { exact: true });
+        await expect(connect, "the item's menu must open").toBeVisible({ timeout: 5000 });
+        const shortcut = page.getByText('Shift-click two items, or Alt-drag from one to another.', { exact: true });
+        if (touch) await expect(shortcut).toBeHidden();
+        else await expect(shortcut).toBeVisible();
+        await connect.click();
+      };
+      await openDialog();
+      if (!touch) {
+        await expect(dialog.locator(':focus')).toHaveCount(1);
+        const close = dialog.getByRole('button', { name: 'Close', exact: true });
+        const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+        await close.focus();
+        await page.keyboard.press('Shift+Tab');
+        await expect(cancel).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(close).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        const sourceControl = page.getByRole('button', { name: `Quick edit ${a.title}`, exact: true })
+          // A compact card is the control itself, named "<title>, <type>"; the type
+          // depends on how the item was made (Default from the inline name field).
+          .or(page.getByRole('button', { name: new RegExp(`^${a.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\S`) }));
+        await expect(sourceControl.and(page.locator(':focus'))).toHaveCount(1).catch(async error => {
+          error.message += `\nFocus after Escape: ${await describeFocus(page, a)}`;
+          throw error;
+        });
+        await openDialog();
+      }
+      const search = dialog.getByPlaceholder('Search work items by title or type');
       await expect(search, '"Connect to Existing Work Items" must open the connect dialog').toBeVisible({ timeout: 5000 });
+      const viewport = page.viewportSize();
+      if (viewport && viewport.width < 640) {
+        const { x, width } = await search.evaluate(input => input.getBoundingClientRect().toJSON());
+        test.info().annotations.push({ type: 'connect-dialog-width', description: JSON.stringify({ viewport: viewport.width, search: width }) });
+        expect(width, 'the work-item search fills most of the phone width').toBeGreaterThan(viewport.width * 0.75);
+        expect(x, 'the search starts within the phone viewport').toBeGreaterThanOrEqual(0);
+        expect(x + width, 'the search ends within the phone viewport').toBeLessThanOrEqual(viewport.width);
+      }
+      const relationship = dialog.getByRole('combobox', { name: 'Relationship Type', exact: true });
+      if (await relationship.isVisible()) {
+        await relationship.selectOption('BLOCKS');
+      } else {
+        await dialog.getByRole('button', { name: /^Blocks\b/ }).click();
+      }
       await search.fill(b.title);
-      await page.getByText(b.title, { exact: true }).last().click();
-      await page.getByRole('button', { name: /^Connect 1 Node$/ }).click();
+      const target = dialog.getByRole('button').filter({ has: page.getByText(b.title, { exact: true }) });
+      if (viewport && viewport.width < 640) {
+        const { x, width } = await target.evaluate(button => button.getBoundingClientRect().toJSON());
+        expect(width, 'the selectable work item fills most of the phone width').toBeGreaterThan(viewport.width * 0.75);
+        expect(x, 'the work item starts within the phone viewport').toBeGreaterThanOrEqual(0);
+        expect(x + width, 'the work item ends within the phone viewport').toBeLessThanOrEqual(viewport.width);
+        await target.scrollIntoViewIfNeeded();
+        await test.info().attach('phone-connect-dialog', { body: await page.screenshot(), contentType: 'image/png' });
+      }
+      await target.click();
+      await dialog.getByRole('button', { name: /^Connect 1 Node$/ }).click();
       return { zoomOut: from.zoomOut };
     },
   },

@@ -32,6 +32,7 @@ flowchart LR
 | `test-operations-local.mts`, `test-admin-bootstrap.mts`, `test-codex-connection.mjs`, `test-gateway-triage.mjs`, `testing/` | Local operator and connection probes |
 | `test-production-stack.mjs` | The production-stack smoke CI runs when `main` is involved: starts `deployment/docker-compose.yml` with throwaway certificates, runs the unified `prod-smoke` sequence and the SQLite persistence check, then tears it all down |
 | `test-sqlite-container-persistence.mjs` | Proves accounts in the API container's SQLite survive recreating the container |
+| `audit-production.mjs` | The Security Scan gate in CI: fails on any high or critical production dependency advisory except the dated `tar` allowance kept in the script, and says when that allowance can be deleted |
 | `verify-release.mjs` | The release gate `release.yml` runs on a `v*` tag: the tag must be a `main` commit whose CI passed and whose versions match |
 | `init-db.sql`, `update-version-minimal.sh` | Database init and version bump helpers |
 
