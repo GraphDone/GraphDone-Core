@@ -2,7 +2,8 @@ import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import { login, TEST_USERS } from '../../lib/auth';
-import { sweepTestData, TEST_GRAPH_PREFIX } from '../../lib/dbHealing';
+import { TEST_GRAPH_PREFIX } from '../../lib/dbHealing';
+import { deleteGraphDeep } from '../../lib/seedGraph';
 
 /**
  * Graph-geometry diagnostic — measures node/edge/label geometry from the REAL
@@ -126,8 +127,13 @@ async function gql(page: Page, query: string, variables?: unknown) {
 
 test.describe('graph geometry diagnostic @geometry', () => {
   test.describe.configure({ timeout: 180_000 });
-  test.beforeAll(async () => { await sweepTestData('geometry:before'); });
-  test.afterAll(async () => { await sweepTestData('geometry:after'); });
+  // Delete only the graphs this test made. A sweep of every test-named graph
+  // (sweepTestData) here deleted the graphs of diagnostics running beside it
+  // in other workers, mid-test (#353).
+  const owned: string[] = [];
+  test.afterEach(async ({ page }) => {
+    for (const id of owned.splice(0)) await deleteGraphDeep(page, id);
+  });
 
   test('measure edge attachment, label fit and overlaps', async ({ page }) => {
     fs.mkdirSync(OUT, { recursive: true });
@@ -142,6 +148,7 @@ test.describe('graph geometry diagnostic @geometry', () => {
     const g = await gql(page, `mutation($i:[GraphCreateInput!]!){createGraphs(input:$i){graphs{id}}}`,
       { i: [{ name: `${TEST_GRAPH_PREFIX} Geometry ${Date.now()}`, type: 'PROJECT', status: 'ACTIVE', createdBy: userId, isShared: true }] });
     const graphId = g.data.createGraphs.graphs[0].id;
+    owned.push(graphId);
 
     // positions are pinned (snapshot-authoritative) so the edges stay the
     // length we choose. Close pair: 200px apart (cards ~170 wide => ~30px clear,
@@ -230,6 +237,7 @@ test.describe('graph geometry diagnostic @geometry', () => {
     const g2 = await gql(page, `mutation($i:[GraphCreateInput!]!){createGraphs(input:$i){graphs{id}}}`,
       { i: [{ name: `${TEST_GRAPH_PREFIX} GeometryFlow ${Date.now()}`, type: 'PROJECT', status: 'ACTIVE', createdBy: userId, isShared: true }] });
     const flowId = g2.data.createGraphs.graphs[0].id;
+    owned.push(flowId);
     const flowNodes = ['hub', 's1', 's2', 's3', 's4', 's5'];
     const c2 = await gql(page, `mutation($i:[WorkItemCreateInput!]!){createWorkItems(input:$i){workItems{id title}}}`,
       { i: flowNodes.map((t) => ({ type: 'TASK', title: t, status: 'IN_PROGRESS', priority: 0.5, positionX: 0, positionY: 0, positionZ: 0, owner: { connect: { where: { node: { id: userId } } } }, graph: { connect: { where: { node: { id: flowId } } } } })) });
@@ -273,6 +281,7 @@ test.describe('graph geometry diagnostic @geometry', () => {
     const g = await gql(page, `mutation($i:[GraphCreateInput!]!){createGraphs(input:$i){graphs{id}}}`,
       { i: [{ name: `${TEST_GRAPH_PREFIX} DragClamp ${Date.now()}`, type: 'PROJECT', status: 'ACTIVE', createdBy: userId, isShared: true }] });
     const graphId = g.data.createGraphs.graphs[0].id;
+    owned.push(graphId);
     // Two placed nodes, far apart, joined by a wide-label edge.
     const created = await gql(page, `mutation($i:[WorkItemCreateInput!]!){createWorkItems(input:$i){workItems{id title}}}`,
       { i: [
