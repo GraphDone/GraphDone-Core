@@ -444,3 +444,30 @@ export function summarizeMainThread(record: MainThreadRecord | null, top = 8) {
       })),
   };
 }
+
+// One short paragraph of summarizeMainThread for a failure message. The job log
+// prints a failed case's message, while the timing file is only in an artifact
+// that not every machine can download (#335), so a stalled zoom must say there
+// what ran on the main thread.
+export function describeMainThread(
+  summary: ReturnType<typeof summarizeMainThread>,
+  top = 3
+): string {
+  if (!summary.recorded) return 'main thread: not recorded';
+  const unsupported = Object.entries(summary.supported)
+    .filter(([, ok]) => !ok)
+    .map(([name]) => name);
+  const parts = [
+    `main thread: ${summary.longFrames} long frames ${summary.longFramesMs} ms (longest ${summary.longestFrameMs} ms, blocking ${summary.blockingMs} ms)`,
+    `${summary.longTasks} long tasks ${summary.longTasksMs} ms (longest ${summary.longestTaskMs} ms)`,
+  ];
+  if (summary.dropped) parts.push(`${summary.dropped} entries dropped`);
+  if (unsupported.length) parts.push(`unsupported: ${unsupported.join(', ')}`);
+  const scripts = summary.topScripts
+    .slice(0, top)
+    .map(
+      ({ script, calls, durationMs, forcedStyleAndLayoutMs }) =>
+        `${script.replace(/https?:\/\/[^/\s]+/g, '')} x${calls} ${durationMs} ms (layout ${forcedStyleAndLayoutMs} ms)`
+    );
+  return `${parts.join('; ')}${scripts.length ? `; top scripts: ${scripts.join('; ')}` : '; no script over the threshold'}`;
+}
