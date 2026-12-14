@@ -7,18 +7,25 @@ import * as path from 'path';
  * ("try different style") button is vertically centered against the challenge
  * content, in BOTH the math state (no speaker button) and the text/complex
  * state (speaker button present). Report-only — no app behavior changed.
+ *
+ * Sign-up no longer shows CodeCaptcha (it shows the server's ALTCHA widget, or
+ * nothing), so the diagnostic opens the guest dialog on the sign-in page, the
+ * one place the app still shows it (#353).
  */
 const OUT = path.resolve(process.cwd(), 'test-artifacts/captcha');
 
 async function measure(page: Page) {
   return page.evaluate(() => {
     const refresh = document.querySelector('button[title="Try different style"]') as HTMLElement | null;
-    const speaker = document.querySelector('button[title="Listen to code"]') as HTMLElement | null;
+    // Look only inside the captcha's own panel: the page around it has other canvases.
+    const root = (refresh?.closest('.rounded-xl') ?? document) as ParentNode;
+    const speaker = root.querySelector('button[title="Listen to code"]') as HTMLElement | null;
     // the challenge box (the bordered panel) and the math number / canvas
-    const num = [...document.querySelectorAll('p')].find((p) => /=\s*\?/.test(p.textContent || '')) as HTMLElement | null;
-    const canvas = document.querySelector('canvas') as HTMLElement | null;
+    const num = [...root.querySelectorAll('p')].find((p) => /=\s*\?/.test(p.textContent || '')) as HTMLElement | null;
+    const canvas = root.querySelector('canvas') as HTMLElement | null;
     const content = (num ?? canvas) as HTMLElement | null;
-    const box = refresh?.closest('.rounded-lg') as HTMLElement | null;
+    // Start above the button: it carries rounded-lg itself, so closest() would return it.
+    const box = refresh?.parentElement?.closest('.rounded-lg') as HTMLElement | null;
     const c = (el: HTMLElement | null) => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), cy: Math.round(r.top + r.height / 2), h: Math.round(r.height) }; };
     return {
       style: num ? 'math' : (canvas ? 'image' : 'unknown'),
@@ -34,8 +41,8 @@ test.describe('captcha layout diagnostic @geometry', () => {
   test('refresh button vertical centering (math vs speaker state)', async ({ page }) => {
     fs.mkdirSync(OUT, { recursive: true });
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/signup');
-    await page.waitForTimeout(1500);
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Continue as Guest', exact: true }).click({ timeout: 15000 });
     await page.locator('button[title="Try different style"]').first().waitFor({ timeout: 15000 });
 
     const results: any[] = [];
