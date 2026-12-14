@@ -99,22 +99,27 @@ test('JOURNEY zoom over controls: a wheel or pinch that starts on a floating but
     expect(await scale(page), `a pinch with both fingers starting on "${name}" zooms out (k ${before} →)`).toBeLessThan(before / 1.2);
     expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
 
-    // One finger on the canvas, one on the button, in either order. Both
-    // fingers move, so the button finger's moves must reach the graph too: with
-    // only the canvas finger counted, the pinch zooms half as much.
+    // One finger on the canvas, then one on the button: the canvas finger
+    // pinches toward the still button finger.
     const canvas = await canvasBeside(page, at);
-    const meet = toward(canvas, at, 0.5);
-    const buttonEnd = toward(at, meet, 0.6);
-    for (const order of ['canvas first', 'button first'] as const) {
-      await reset(page);
-      const start = await scale(page);
-      const first = order === 'canvas first' ? [canvas] : [at];
-      await pinch(page, first, [canvas, at], t => [toward(canvas, meet, t), toward(at, buttonEnd, t)]);
-      // The two fingers close from |canvas-at| to 0.2 of it: k drops about 5x
-      // when both count, about 2x when only the canvas finger does.
-      expect(await scale(page), `a pinch with one finger on "${name}", ${order}, zooms out with both fingers (k ${start} →)`).toBeLessThan(start / 3);
-      expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
-    }
+    await reset(page);
+    let start = await scale(page);
+    const meet = toward(canvas, at, 0.6);
+    await pinch(page, [canvas], [canvas, at], t => [toward(canvas, meet, t), at]);
+    expect(await scale(page), `a pinch whose second finger lands on "${name}" zooms out (k ${start} →)`).toBeLessThan(start / 1.5);
+    expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
+
+    // The button finger first, then one on the canvas, and only the button
+    // finger moves. Its moves reach the svg only through the forwarding, and
+    // before the fix they were dropped: k stayed put and d3's gesture stayed
+    // open after the fingers lifted. (When both fingers move in one frame,
+    // Chromium hands both to the svg's own touchmove, which hides this.)
+    await reset(page);
+    start = await scale(page);
+    const reach = toward(at, canvas, 0.6);
+    await pinch(page, [at], [at, canvas], t => [toward(at, reach, t), canvas]);
+    expect(await scale(page), `a pinch that starts on "${name}" and moves that finger zooms out (k ${start} →)`).toBeLessThan(start / 1.5);
+    expect(await pageZoom(page), 'the browser page did not zoom instead').toBeCloseTo(1, 2);
   }
 
   // A tap still belongs to the button.
