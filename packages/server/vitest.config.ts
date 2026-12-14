@@ -6,6 +6,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, '**/dist/**'],
     globals: true,
     environment: 'node',
+    setupFiles: ['tests/fast-password-hashing.setup.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
