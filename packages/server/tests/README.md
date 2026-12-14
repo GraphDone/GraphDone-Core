@@ -28,6 +28,7 @@ flowchart LR
 | [`graph-protection.test.ts`](graph-protection.test.ts) | `deleteGraphs` refuses a graph that still holds graphs, unless they are in the same delete. |
 | [`production-secrets.test.ts`](production-secrets.test.ts), [`production-startup.test.ts`](production-startup.test.ts), [`development-startup.test.ts`](development-startup.test.ts) | Secret checks run before the API loads; `.env` is read first; development defaults. |
 | [`server.test.ts`](server.test.ts) | A placeholder that asserts on local constants only. |
+| [`fast-password-hashing.setup.ts`](fast-password-hashing.setup.ts) | Not a test: a setup file that makes bcryptjs hash at cost 4 in tests, so a fresh auth store (an admin and a viewer hashed at production cost) no longer costs about half a second per test. |
 
 Two more test files sit next to their code:
 [`../src/config/tls.test.ts`](../src/config/tls.test.ts) and
