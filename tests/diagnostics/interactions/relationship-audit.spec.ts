@@ -2,7 +2,8 @@ import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import { login, TEST_USERS } from '../../lib/auth';
-import { sweepTestData, TEST_GRAPH_PREFIX } from '../../lib/dbHealing';
+import { TEST_GRAPH_PREFIX } from '../../lib/dbHealing';
+import { deleteGraphDeep } from '../../lib/seedGraph';
 
 /**
  * Basic-interaction audit — walks the everyday graph interactions a user does
@@ -59,8 +60,13 @@ async function readEdges(page: Page) {
 
 test.describe('interaction audit @geometry', () => {
   test.describe.configure({ timeout: 180_000 });
-  test.beforeAll(async () => { await sweepTestData('audit:before'); });
-  test.afterAll(async () => { await sweepTestData('audit:after'); });
+  // Delete only the graphs this test made. A sweep of every test-named graph
+  // (sweepTestData) here deleted the graphs of diagnostics running beside it
+  // in other workers, mid-test (#353).
+  const owned: string[] = [];
+  test.afterEach(async ({ page }) => {
+    for (const id of owned.splice(0)) await deleteGraphDeep(page, id);
+  });
 
   test('relationship type change + flip direction', async ({ page }) => {
     fs.mkdirSync(OUT, { recursive: true });
@@ -74,6 +80,7 @@ test.describe('interaction audit @geometry', () => {
     const g = await gql(page, `mutation($i:[GraphCreateInput!]!){createGraphs(input:$i){graphs{id}}}`,
       { i: [{ name: `${TEST_GRAPH_PREFIX} Audit ${Date.now()}`, type: 'PROJECT', status: 'ACTIVE', createdBy: userId, isShared: true }] });
     const graphId = g.data.createGraphs.graphs[0].id;
+    owned.push(graphId);
 
     const nodeDefs = [{ key: 'A', x: -190, y: 0 }, { key: 'B', x: 190, y: 0 }];
     const created = await gql(page, `mutation($i:[WorkItemCreateInput!]!){createWorkItems(input:$i){workItems{id title}}}`,
