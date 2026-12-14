@@ -29,6 +29,14 @@ const MIN_BBOX_COVERAGE = 0.35; // graph bbox vs canvas (off-screen graph ~= 0.0
 
 const PY = path.join(process.cwd(), 'tests/lib/metrics/balance_metrics.py');
 const OUT = path.join(process.cwd(), 'test-artifacts/balance');
+
+// The metrics script needs OpenCV and numpy. Without them, say so once and skip,
+// instead of failing every size with a Python traceback (#353).
+const PY_REQS = 'tests/lib/metrics/requirements.txt';
+const missingPython = (() => {
+  try { execFileSync('python3', ['-c', 'import cv2, numpy'], { stdio: 'pipe' }); return ''; }
+  catch (error: any) { return String(error.stderr || error.message).trim().split('\n').pop() || 'python3 did not run'; }
+})();
 mkdirSync(OUT, { recursive: true });
 
 // Graph view is the default at >=768px; phones default to cards (graph-view on a
@@ -42,6 +50,7 @@ const RESOLUTIONS = [
 
 test.describe('graph balance metrics (OpenCV) @balance', () => {
   test.describe.configure({ timeout: 120_000 });
+  test.skip(Boolean(missingPython), `needs Python with OpenCV and numpy (${missingPython}): pip install -r ${PY_REQS}`);
 
   for (const r of RESOLUTIONS) {
     test(`balance @${r.name} ${r.w}x${r.h}`, async ({ page }, info) => {
@@ -58,7 +67,10 @@ test.describe('graph balance metrics (OpenCV) @balance', () => {
       await page.waitForTimeout(3500); // let physics settle + any camera framing run
 
       // Close the minimap so it doesn't sit in the clip region (it's chrome, not graph content).
-      await page.locator('button[title="Hide Mini-Map"]').click().catch(() => {});
+      // It starts hidden on a tablet, and a click with no timeout on a missing
+      // button waits out the whole test (#353), so click only when it is there.
+      const hideMinimap = page.locator('button[title="Hide Mini-Map"]');
+      if (await hideMinimap.isVisible()) await hideMinimap.click({ timeout: 5_000 });
       await page.waitForTimeout(200);
       const canvas = page.locator('.graph-container').first();
       if (!(await canvas.isVisible().catch(() => false))) test.skip(true, 'no graph canvas in this view');
