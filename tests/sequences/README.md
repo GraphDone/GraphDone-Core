@@ -18,22 +18,25 @@ flowchart LR
 
 | Path | What it is |
 | --- | --- |
-| [`unified.config.mjs`](unified.config.mjs) | `SEQUENCES`: each entry names an adapter, a title, its inputs (Playwright arguments or a package folder) and whether it is `blocking`. `PROFILES`: named lists of sequences. |
+| [`unified.config.mjs`](unified.config.mjs) | `SEQUENCES`: each entry names an adapter, a title, its inputs (Playwright arguments or a package folder) and whether it is `blocking`. `PROFILES`: named lists of sequences. `BY_NAME_ONLY`: the sequences no profile runs, each with the reason. |
 
 ## Profiles
 
 | Profile | npm script | What it runs |
 | --- | --- | --- |
 | `smoke` | `npm run test:unified:smoke` | Web unit tests, the smoke gate, passwordless sign-in focus. |
-| `pr` | `npm run test:pr` | `smoke` plus the graph, agent, inspector, level-of-detail, wire, large-graph, schematic, layout-recovery, organize-labels, routing, mobile, UI fit, performance-budget, link, link-touch, relationship-edit and zoom-out sequences. All blocking. |
+| `pr` | `npm run test:pr` | `smoke` plus the headed new-user acceptance, example-resume, graph, agent, inspector, level-of-detail, wire, large-graph, schematic, layout-recovery, organize-labels, routing, mobile, UI fit, performance-budget, link, link-touch, relationship-edit and zoom-out sequences. All blocking. |
 | `full` | `npm run test:unified` | `pr` plus the report-only diagnostics, showcase, matrix, VLM, scale sweep and cloud-audit sequences. |
 | `report` | none | Only the report-only capture sequences. |
 | `live` | none | The guest journey on the live hosted site (`live-journey`). |
 | `journeys` | none | Basic user journeys with success rates ([`e2e/journeys/`](../e2e/journeys/README.md)); `JOURNEY_REPEAT` sets the trials, `JOURNEY_GREP` picks the paths; the time limit is 6 minutes per repeat (`JOURNEY_TIMEOUT_MINUTES` overrides it). |
 
-`new-user`, `example-resume` and `prod-smoke` are in no profile: CI runs
-`new-user` and `example-resume` by name, and
-`scripts/test-production-stack.mjs` runs `prod-smoke`.
+`pr` and `full` run every sequence that CI's Smoke Gate runs. A sequence that
+is in no profile is listed in `BY_NAME_ONLY` with the stack it needs, and
+`tests/lib/runner/unified-cli.test.mjs` checks both:
+
+- `prod-smoke` needs the owned production stack; `scripts/test-production-stack.mjs` starts it and runs this sequence.
+- `zoom-out-guest-phone` needs the hosted offline build; CI's "Hosted guest journeys" step builds it and runs this sequence.
 
 ## How to use
 
