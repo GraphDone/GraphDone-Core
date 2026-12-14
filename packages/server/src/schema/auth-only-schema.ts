@@ -72,16 +72,6 @@ export const authOnlyTypeDefs = gql`
     metadata: String
   }
 
-  input ChangePasswordInput {
-    currentPassword: String!
-    newPassword: String!
-  }
-
-  input ResetPasswordInput {
-    token: String!
-    newPassword: String!
-  }
-
   input CreateUserInput {
     email: String!
     username: String!
@@ -191,9 +181,6 @@ export const authOnlyTypeDefs = gql`
     # Check if email/username is available
     checkAvailability(email: String, username: String): MessageResponse!
     
-    # Verify email token
-    verifyEmailToken(token: String!): MessageResponse!
-    
     # Get public system settings
     systemSettings: SystemSettings!
     
@@ -225,20 +212,6 @@ export const authOnlyTypeDefs = gql`
     
     # Profile management
     updateProfile(input: UpdateProfileInput!): User!
-    changePassword(input: ChangePasswordInput!): MessageResponse!
-    
-    # Email verification
-    sendVerificationEmail: MessageResponse!
-    verifyEmail(token: String!): MessageResponse!
-    
-    # Password reset
-    requestPasswordReset(email: String!): MessageResponse!
-    resetPassword(input: ResetPasswordInput!): MessageResponse!
-    
-    # Team management (for ADMIN role)
-    createTeam(name: String!, description: String): Team!
-    inviteToTeam(email: String!, teamId: String!, role: UserRole!): MessageResponse!
-    acceptInvite(inviteToken: String!): AuthPayload!
     
     # Role management (for ADMIN)
     updateUserRole(userId: String!, role: UserRole!): User!
