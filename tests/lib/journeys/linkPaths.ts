@@ -87,9 +87,9 @@ async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 
     const { x, y } = at = point;
     await where([PINCH_NEAR, PINCH_FAR]);
     const [from, to] = direction === 'in' ? [PINCH_NEAR, PINCH_FAR] : [PINCH_FAR, PINCH_NEAR];
-    // Not touchContacts.ts's touchGesture: it turns touch emulation on in its own
-    // CDP session, and detaching that session turns the page's pointer back to
-    // fine, so the rest of the journey would run as a mouse user.
+    // Only touch events from this session: turning touch emulation on in a CDP
+    // session and then detaching it turns the page's pointer back to fine, and
+    // the rest of the journey would run as a mouse user (#350).
     const cdp = await page.context().newCDPSession(page);
     try {
       for (let step = 0; step <= 8; step++) {
