@@ -66,9 +66,10 @@ generates, and the MCP server through its own `GraphService`.
 
 The priority system implements the democratic prioritization philosophy. Today
 only the weighted formula is implemented: the MCP server's `GraphService`
-computes it in Cypher (`packages/mcp-server/src/services/graph-service.ts`). The
-spatial positioning and migration below are the design; the server stores a
-fixed radius and does not move items by priority yet.
+computes it in Cypher (`packages/mcp-server/src/services/graph-service.ts`) and
+sets `radius = 1 - priority` when it updates an item's priority. The GraphQL
+server creates items with a radius of 1.0 and does not recompute it. The angular
+positioning and migration below are the design, not implemented yet.
 
 ```mermaid
 graph TB

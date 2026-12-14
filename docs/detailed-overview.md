@@ -209,7 +209,7 @@ graph TB
     end
     
     subgraph "Business Logic"
-        CORE[Graph Engine<br/>@graphdone/core]
+        CORE[Shared contracts<br/>@graphdone/core]
         PRIORITY[Priority Calculator]
         ALGO[Graph Algorithms<br/>Path finding, cycles]
     end

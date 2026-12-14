@@ -12,6 +12,8 @@ describe('taskAssignee', () => {
     expect(taskAssignee(null)).toBeNull();
     expect(taskAssignee('not json')).toBeNull();
     expect(taskAssignee({ assignee: { id: 7, name: 'Ada' } })).toBeNull();
+    expect(taskAssignee({ assignee: { id: ['u1'], name: 'Ada' } })).toBeNull();
+    expect(taskAssignee({ assignee: { id: 'u1', name: ['Ada'] } })).toBeNull();
     expect(taskAssignee({ assignee: { id: 'x'.repeat(129), name: 'Ada' } })).toBeNull();
     expect(taskAssignee({ assignee: { id: 'u1', name: 'x'.repeat(201) } })).toBeNull();
   });
