@@ -314,10 +314,10 @@ Current implementation status:
 ### ✅ Completed
 - [x] OAuth npm packages installed
 - [x] SQLite schema with oauth_providers table
-- [x] OAuth helper methods in sqlite-auth.ts
+- [x] Sign-in account lookup and linking (`findOrCreateUserFromOAuth` in sqlite-auth.ts, `oauth-account.ts`)
 - [x] OAuth strategy configurations
-- [x] GraphQL schema with OAuth types
-- [x] OAuth resolvers
+- [x] GraphQL types for the admin provider settings (`OAuthProviderConfig`)
+- [x] Resolvers for the admin provider settings
 - [x] Social login UI buttons
 - [x] Environment variable configuration template
 

@@ -247,7 +247,6 @@ export const authTypeDefs = gql`
     # Reorder graphs within folder
     reorderGraphsInFolder(folderId: String!, graphOrders: [GraphOrderInput!]!): MessageResponse!
 
-
     # OAuth provider configuration mutations (Admin only)
     updateOAuthProviderConfig(input: OAuthProviderConfigInput!): OAuthProviderConfig!
     deleteOAuthProviderConfig(provider: String!): MessageResponse!
