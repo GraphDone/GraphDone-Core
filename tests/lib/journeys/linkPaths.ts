@@ -27,42 +27,85 @@ async function longPress(page: Page, x: number, y: number) {
   await cdp.detach();
 }
 
-/** One zoom step at (x, y): a mouse-wheel notch on desktop, a two-finger pinch on
- * touch (CDP pinch, so touch projects run Chromium with device emulation). */
 /** The point nearest (x, y) where a gesture lands on the bare canvas, not on a
  * card, a floating control or an overlay: a person pinches or scrolls where the
- * graph is exposed. A pinch over the zoom buttons zooms nothing. */
-async function canvasPoint(page: Page, x: number, y: number) {
-  return page.evaluate(({ x, y }) => {
+ * graph is exposed. A pinch over the zoom buttons zooms nothing (#349). With a
+ * reach, the points `reach` px left and right of it must land in the graph too,
+ * so neither finger of a pinch starts on a control or off the screen. */
+async function canvasPoint(page: Page, x: number, y: number, reach = 0) {
+  return page.evaluate(({ x, y, reach }) => {
     const host = document.querySelector('.graph-container')!;
     const svg = host.querySelector(':scope > svg');
-    const bare = (px: number, py: number) => {
-      const hit = document.elementFromPoint(px, py);
-      return !!hit && !!svg && svg.contains(hit) && !hit.closest('g.node, .edge-label-group');
+    const view = visualViewport;
+    const inView = (px: number, py: number) =>
+      px >= (view?.offsetLeft ?? 0) + 2 && px <= (view?.offsetLeft ?? 0) + (view?.width ?? innerWidth) - 2 &&
+      py >= (view?.offsetTop ?? 0) + 2 && py <= (view?.offsetTop ?? 0) + (view?.height ?? innerHeight) - 2;
+    const inGraph = (px: number, py: number) => {
+      const hit = inView(px, py) ? document.elementFromPoint(px, py) : null;
+      return !!hit && !!svg && svg.contains(hit);
     };
-    if (bare(x, y)) return { x, y };
+    const bare = (px: number, py: number) => inGraph(px, py) && !document.elementFromPoint(px, py)!.closest('g.node, .edge-label-group');
+    const fits = (px: number, py: number) => bare(px, py) && (!reach || (inGraph(px - reach, py) && inGraph(px + reach, py)));
+    if (fits(x, y)) return { x, y };
     const f = host.getBoundingClientRect();
     let best: { x: number; y: number } | null = null, bestDistance = Infinity;
     for (let px = f.left + 20; px < f.right - 20; px += 24)
       for (let py = f.top + 20; py < f.bottom - 20; py += 24) {
         const distance = Math.hypot(px - x, py - y);
-        if (distance < bestDistance && bare(px, py)) { best = { x: px, y: py }; bestDistance = distance; }
+        if (distance < bestDistance && fits(px, py)) { best = { x: px, y: py }; bestDistance = distance; }
       }
     return best ?? { x, y };
-  }, { x, y });
+  }, { x, y, reach });
 }
 
+/** Finger distance from the pinch's centre at its start and end: each step zooms 1.6x. */
+const PINCH_NEAR = 40, PINCH_FAR = 64;
+
+/** One zoom step at (x, y): a mouse-wheel notch on desktop, a two-finger pinch on
+ * touch. The pinch's contacts are placed explicitly:
+ * Chromium's synthesized pinch puts its fingers 70-300 px above and below the
+ * centre, depending on the device, where they can land on a control or off the
+ * screen while the centre is on bare canvas, and then nothing zooms. */
 async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 'out') {
-  const { x, y } = await canvasPoint(page, atX, atY);
+  const before = await camera(page);
+  let at: { x: number; y: number };
   if (await isTouch(page)) {
+    const { x, y } = at = await canvasPoint(page, atX, atY, PINCH_FAR);
+    const [from, to] = direction === 'in' ? [PINCH_NEAR, PINCH_FAR] : [PINCH_FAR, PINCH_NEAR];
+    // Not touchContacts.ts's touchGesture: it turns touch emulation on in its own
+    // CDP session, and detaching that session turns the page's pointer back to
+    // fine, so the rest of the journey would run as a mouse user.
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.synthesizePinchGesture', { x, y, scaleFactor: direction === 'in' ? 1.6 : 0.62, gestureSourceType: 'touch' } as any);
-    await cdp.detach();
+    try {
+      for (let step = 0; step <= 8; step++) {
+        const distance = from + (to - from) * step / 8;
+        const touchPoints = [{ x: Math.round(x - distance), y: Math.round(y), id: 1 }, { x: Math.round(x + distance), y: Math.round(y), id: 2 }];
+        await cdp.send('Input.dispatchTouchEvent', { type: step ? 'touchMove' : 'touchStart', touchPoints } as any);
+        await page.waitForTimeout(30);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] } as any);
+    } catch (error) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] } as any).catch(() => {});
+      throw error;
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
   } else {
+    const { x, y } = at = await canvasPoint(page, atX, atY);
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, direction === 'in' ? -240 : 240);
   }
   await page.waitForTimeout(450);
+  const after = await camera(page);
+  return `k ${before.k}->${after.k} page scale ${after.page} at ${Math.round(at.x)},${Math.round(at.y)} (${await landsOn(page, at.x, at.y)})`;
+}
+
+/** The graph camera's zoom and the browser's own page zoom, for failure messages. */
+function camera(page: Page) {
+  return page.evaluate(() => {
+    const k = (document.querySelector('.graph-container > svg') as any)?.__zoom?.k;
+    return { k: typeof k === 'number' ? k.toFixed(3) : 'none', page: (visualViewport?.scale ?? 1).toFixed(2) };
+  });
 }
 
 /** Start each path from the whole graph in view. Phones have no fit button, so
@@ -168,6 +211,7 @@ async function revealControl(page: Page, item: Item, control: string) {
   const touch = await isTouch(page);
   let pans = 0;
   let why = '';
+  const steps: string[] = [];
   const find = () => page.evaluate(({ id, control }) => {
     for (const e of Array.from(document.querySelectorAll(`${control}[data-node-id="${id}"]`))) {
       const r = e.getBoundingClientRect();
@@ -194,22 +238,23 @@ async function revealControl(page: Page, item: Item, control: string) {
     if (found?.hit) return { x: found.x, y: found.y, zoomIn: step, pans };
     why = found ? `a press on it lands on ${await landsOn(page, found.x, found.y)}` : `not shown at this zoom; ${await describeControl(page, item, control)}`;
     // Zoom toward the card's header, where its controls live.
-    await zoomStep(page, box.cx, box.y + Math.min(box.height * 0.25, 30), 'in');
+    steps.push(await zoomStep(page, box.cx, box.y + Math.min(box.height * 0.25, 30), 'in'));
   }
-  throw new Error(`no clickable ${control} on ${item.title}, even after zooming in 6 steps (last check: ${why})`);
+  throw new Error(`no clickable ${control} on ${item.title}, even after zooming in 6 steps (last check: ${why}). Zoom steps: ${steps.join('; ')}`);
 }
 
 /** Bring the target into view the way a person would: zoom out over the canvas (max 6). */
 async function findOnScreen(page: Page, item: Item) {
   let why = '';
+  const steps: string[] = [];
   for (let step = 0; step <= 6; step++) {
     const seen = await onScreen(page, item);
     if ('box' in seen) return { box: seen.box, zoomOut: step };
     why = seen.why;
     const frame = await page.locator('.graph-container').boundingBox();
-    await zoomStep(page, frame!.x + frame!.width / 2, frame!.y + frame!.height / 2, 'out');
+    steps.push(await zoomStep(page, frame!.x + frame!.width / 2, frame!.y + frame!.height / 2, 'out'));
   }
-  throw new Error(`${item.title} could not be brought on screen to click after 6 zoom-outs (last check: ${why})`);
+  throw new Error(`${item.title} could not be brought on screen to click after 6 zoom-outs (last check: ${why}). Zoom steps: ${steps.join('; ')}`);
 }
 
 export const LINK_PATHS: (LinkPath & { desktopOnly?: boolean })[] = [
