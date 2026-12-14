@@ -135,8 +135,9 @@ export function PhoneGraphControls({
         ref={stack}
         data-testid="phone-graph-controls"
         data-graph-fit-obstacle="true"
+        data-graph-zoom-through="true"
         style={{ top: place.top, bottom: place.bottom }}
-        className={`absolute right-3 z-40 flex items-end gap-2 ${place.row ? 'flex-row-reverse' : 'flex-col'}`}
+        className={`touch-none absolute right-3 z-40 flex items-end gap-2 ${place.row ? 'flex-row-reverse' : 'flex-col'}`}
       >
         {hasConnections && (
           <button

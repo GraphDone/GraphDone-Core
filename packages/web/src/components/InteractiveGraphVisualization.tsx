@@ -4607,6 +4607,57 @@ export function InteractiveGraphVisualization({ onResetLayout, onNodeSelected, i
     return () => window.removeEventListener('resize', placeMenu);
   }, [contextMenuPosition, undoLabel]);
 
+  // A wheel or a two-finger pinch that starts on a small floating control
+  // ([data-graph-zoom-through]: Fit, Lock, the layout and minimap buttons) zooms
+  // the graph as it does on bare canvas (#349). The controls are siblings of the
+  // svg, so their events never reach d3-zoom; this hands the real event to
+  // d3-zoom's own handler, so its filter, preventDefault and sourceEvent behave
+  // as for a canvas gesture. The mouse and single fingers are never forwarded,
+  // so taps and clicks stay the control's. Panels with their own content (the
+  // minimap, the view sheet, [data-lod-controls]) do not opt in.
+  useEffect(() => {
+    let pinching = false;
+    const forward = (type: string, event: Event) => {
+      const svg = svgRef.current;
+      const handler = svg && d3.select(svg).on(`${type}.zoom`);
+      if (svg && handler) handler.call(svg, event, (svg as any).__data__);
+    };
+    const isControl = (target: EventTarget | null) => Boolean((target as Element | null)?.closest?.('[data-graph-zoom-through]'));
+    const onControl = (event: Event) => isControl(event.target);
+    const wheel = (event: WheelEvent) => { if (onControl(event)) forward('wheel', event); };
+    // A pinch counts once two fingers are down and either is on a control,
+    // whichever landed first. When the second finger lands on the canvas, the
+    // svg handles that touchstart itself (d3 takes both fingers from
+    // event.touches); only the control finger's later moves and ends need
+    // forwarding, or d3 would ignore that finger and keep the gesture open.
+    const start = (event: TouchEvent) => {
+      if (event.touches.length < 2 || !Array.from(event.touches).some(touch => isControl(touch.target))) return;
+      pinching = true;
+      if (onControl(event)) forward('touchstart', event);
+    };
+    const move = (event: TouchEvent) => { if (pinching && onControl(event)) forward('touchmove', event); };
+    // If a control unmounts mid-pinch (the phone column hides when a card's
+    // sheet opens), its finger's end never reaches document; the next gesture
+    // that lifts every finger clears the state.
+    const end = (event: TouchEvent) => {
+      if (pinching && onControl(event)) forward(event.type, event);
+      if (event.touches.length === 0) pinching = false;
+    };
+    const options = { passive: false, capture: true } as const;
+    document.addEventListener('wheel', wheel, options);
+    document.addEventListener('touchstart', start, options);
+    document.addEventListener('touchmove', move, options);
+    document.addEventListener('touchend', end, options);
+    document.addEventListener('touchcancel', end, options);
+    return () => {
+      document.removeEventListener('wheel', wheel, options);
+      document.removeEventListener('touchstart', start, options);
+      document.removeEventListener('touchmove', move, options);
+      document.removeEventListener('touchend', end, options);
+      document.removeEventListener('touchcancel', end, options);
+    };
+  }, []);
+
   // Mini-map click → pan the main view to that graph point at current zoom
   useEffect(() => {
     (window as any).miniMapNavigate = (graphX: number, graphY: number) => {

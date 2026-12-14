@@ -188,7 +188,7 @@ for (const sequence of ['new-user', 'example-resume', 'agent-connection', 'inspe
       assert.match(guest.run, new RegExp(`\\nnode tests/run-unified\\.mjs --sequence ${sequence} --out test-artifacts/ci-${sequence}-guest\\n`));
     }
     if (sequence === 'zoom-out') {
-      assert.deepEqual(args.filter(arg => arg.endsWith('.spec.ts')), ['tests/e2e/journeys/zoom-out.spec.ts']);
+      assert.deepEqual(args.filter(arg => arg.endsWith('.spec.ts')), ['tests/e2e/journeys/zoom-out.spec.ts', 'tests/e2e/journeys/zoom-over-controls.spec.ts']);
       assert.deepEqual(args.filter(arg => arg.startsWith('--project=')), ['--project=journeys', '--project=journeys-ipad', '--project=journeys-iphone']);
       assert.equal(SEQUENCES[sequence].blocking, true);
       for (const profile of ['pr', 'full']) assert.ok(PROFILES[profile].includes(sequence));

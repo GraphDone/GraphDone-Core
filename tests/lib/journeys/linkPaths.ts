@@ -29,7 +29,8 @@ async function longPress(page: Page, x: number, y: number) {
 
 /** The point nearest (x, y) where a gesture lands on the bare canvas, not on a
  * card, a floating control or an overlay: a person pinches or scrolls where the
- * graph is exposed. A pinch over the zoom buttons zooms nothing (#349), and a
+ * graph is exposed. A pinch over a floating button zooms too since #349 (its
+ * own journey, zoom-over-controls), but a panel such as the minimap does not, and a
  * finger that starts on a card drags the card instead of zooming (reproduced:
  * k unchanged, card moved ~60-80 px a step). With reaches, the points that far
  * left and right of it must be bare canvas too, so neither finger of a pinch
