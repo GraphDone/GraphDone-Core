@@ -12,9 +12,10 @@ Today the other packages import four things from it:
 | [`web/src/components/AgentConnection.tsx`](../web/src/components/AgentConnection.tsx) | `buildAgentPrompt` | The prompt a user copies to connect an agent. |
 | [`web/src/lib/offline/link.ts`](../web/src/lib/offline/link.ts) | `taskAssignee` | Reads an item's display assignee in the browser-local workspace. |
 
-The graph model (`Graph`, `Node`, `Edge`, `PriorityCalculator`, `Neo4jGraph`)
-is exported too, but no other package imports it at present; the server's
-GraphQL schema reads and writes Neo4j directly.
+It also exports `agentLimits`, which turns usage into remaining allowance and is
+not imported in this repo. The graph itself lives elsewhere: the server's GraphQL
+schema reads and writes Neo4j through `@neo4j/graphql`, and the MCP server's
+`GraphService` computes priority in Cypher.
 
 ```mermaid
 flowchart LR
@@ -29,8 +30,8 @@ flowchart LR
 | Path | What it is |
 | --- | --- |
 | [`src/`](src/README.md) | Library source; [`src/index.ts`](src/index.ts) is the public entry point. |
-| [`tests/`](tests/README.md) | Vitest unit tests for the graph model and priority maths. |
-| [`package.json`](package.json) | Builds `src/` to `dist/` with `tsc`; depends on `uuid` and `neo4j-driver`. |
+| [`tests/`](tests/README.md) | Vitest unit tests for the exported contracts. |
+| [`package.json`](package.json) | Builds `src/` to `dist/` with `tsc`; no runtime dependencies. |
 | [`vitest.config.ts`](vitest.config.ts), `tsconfig.json`, `eslint.config.js` | Test, compiler and lint settings. |
 
 `dist/` is build output and is git-ignored. Because the server loads `dist/`,

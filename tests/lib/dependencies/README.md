@@ -24,7 +24,7 @@ flowchart LR
 | [`sucrase.test.mjs`](sucrase.test.mjs) | Tailwind's config loader uses a sucrase release without the affected glob/minimatch copies, and still loads configs. |
 | [`toolchain.test.mjs`](toolchain.test.mjs) | Vite, Vitest, coverage, the React plugin and esbuild are on the reviewed patched lines; no legacy Vitest worker or vite-node remains. |
 | [`undici.test.mjs`](undici.test.mjs) | Every Undici copy, including the one used by SQLite's native build, excludes the October 2026 advisories. |
-| [`uuid.test.mjs`](uuid.test.mjs) | Every UUID copy has the buffer fix, and Core plus the Apollo federation schema build still work with it. |
+| [`uuid.test.mjs`](uuid.test.mjs) | Every UUID copy has the buffer fix, and the server's copy plus the Apollo federation schema build still work with it. |
 
 ## How to run
 
