@@ -29,7 +29,31 @@ async function longPress(page: Page, x: number, y: number) {
 
 /** One zoom step at (x, y): a mouse-wheel notch on desktop, a two-finger pinch on
  * touch (CDP pinch, so touch projects run Chromium with device emulation). */
-async function zoomStep(page: Page, x: number, y: number, direction: 'in' | 'out') {
+/** The point nearest (x, y) where a gesture lands on the bare canvas, not on a
+ * card, a floating control or an overlay: a person pinches or scrolls where the
+ * graph is exposed. A pinch over the zoom buttons zooms nothing. */
+async function canvasPoint(page: Page, x: number, y: number) {
+  return page.evaluate(({ x, y }) => {
+    const host = document.querySelector('.graph-container')!;
+    const svg = host.querySelector(':scope > svg');
+    const bare = (px: number, py: number) => {
+      const hit = document.elementFromPoint(px, py);
+      return !!hit && !!svg && svg.contains(hit) && !hit.closest('g.node, .edge-label-group');
+    };
+    if (bare(x, y)) return { x, y };
+    const f = host.getBoundingClientRect();
+    let best: { x: number; y: number } | null = null, bestDistance = Infinity;
+    for (let px = f.left + 20; px < f.right - 20; px += 24)
+      for (let py = f.top + 20; py < f.bottom - 20; py += 24) {
+        const distance = Math.hypot(px - x, py - y);
+        if (distance < bestDistance && bare(px, py)) { best = { x: px, y: py }; bestDistance = distance; }
+      }
+    return best ?? { x, y };
+  }, { x, y });
+}
+
+async function zoomStep(page: Page, atX: number, atY: number, direction: 'in' | 'out') {
+  const { x, y } = await canvasPoint(page, atX, atY);
   if (await isTouch(page)) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.synthesizePinchGesture', { x, y, scaleFactor: direction === 'in' ? 1.6 : 0.62, gestureSourceType: 'touch' } as any);
