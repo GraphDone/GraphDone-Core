@@ -1,26 +1,23 @@
 # `packages/core/tests/` — core unit tests
 
-Vitest unit tests for the in-memory graph model in [`../src/`](../src/README.md).
-They run in Node with no database or browser, so they are the quickest way to
-check a change to `graph.ts`, `node.ts` or `priority.ts`.
+Vitest unit tests for the contracts in [`../src/`](../src/README.md). They run in
+Node with no database or browser.
 
 ```mermaid
 flowchart LR
   turbo["npm run test (root)"] --> vitest["vitest --run (node)"]
-  vitest --> tests["tests/*.test.ts"]
-  tests -->|imports| src["../src/ graph, node, priority"]
+  vitest --> tests["contracts.test.ts"]
+  tests -->|imports| src["../src/ index"]
 ```
 
 ## What's here
 
 | Path | What it covers |
 | --- | --- |
-| [`graph.test.ts`](graph.test.ts) | `Graph`: node and edge operations, traversal (paths, dependencies), cycle detection, serialization. |
-| [`node.test.ts`](node.test.ts) | `Node`: constructor defaults, priority and status updates, contributors, dependencies, `toJSON`. |
-| [`priority.test.ts`](priority.test.ts) | `PriorityCalculator`: `calculate`, `calculateRadiusFromPriority`, `migratePriority`. |
+| [`contracts.test.ts`](contracts.test.ts) | `taskAssignee` (object or JSON metadata, bad or oversized input), `buildAgentPrompt` (URL, project, credential, sharing), `agentDiscovery` (hosted-only sharing, enrollment mode) and `agentLimits` (when an agent may work, read or must pause). |
 
-The agent contract and `operations.ts` have no unit tests here. Operations are
-exercised end to end through the API by
+`operations.ts` has no unit tests here. It is exercised end to end through the
+API by
 [`tests/e2e/quality/operations.spec.ts`](../../../tests/e2e/quality/operations.spec.ts).
 
 ## How to run / use
